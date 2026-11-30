@@ -39,24 +39,27 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 async def init_db() -> None:
-    """Create schema ai and tables from registered SQLAlchemy models."""
+    """Create schemas (ai, support) and tables from registered SQLAlchemy models."""
     # Import models so they register on Base.metadata before create_all.
     from am_user_platform.modules.ai import models as ai_models  # noqa: F401
+    from am_user_platform.modules.support import models as support_models  # noqa: F401
 
     settings = get_settings()
     engine = get_engine(settings)
     tables = [t.name for t in Base.metadata.sorted_tables]
+    schemas = [ai_models.AI_SCHEMA, support_models.SUPPORT_SCHEMA]
     logger.info(
         "Initializing database schema",
         extra={
             "db_host": settings.effective_postgres_host,
             "db_name": settings.db_name,
-            "schema": ai_models.AI_SCHEMA,
+            "schemas": schemas,
             "tables": tables,
         },
     )
     async with engine.begin() as conn:
-        await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {ai_models.AI_SCHEMA}"))
+        for schema in schemas:
+            await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
         await conn.run_sync(Base.metadata.create_all)
     logger.info("Database schema ready", extra={"table_count": len(tables)})
 

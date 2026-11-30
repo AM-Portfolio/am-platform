@@ -15,6 +15,8 @@ from jwt import InvalidTokenError, PyJWKClient, PyJWKClientConnectionError
 
 from am_identity.core.config import IdentitySettings
 from am_identity.core.kafka import (
+    ATTR_ACQUISITION_SOURCE,
+    ATTR_ACQUISITION_SOURCE_DETAIL,
     ATTR_DEVICE_ID,
     ATTR_EMAIL_VERIFIED_EVENT,
     ATTR_REFERRAL_CODE,
@@ -733,6 +735,8 @@ class KeycloakIdentityProvider(IIdentityProvider):
             ("account_status", "Account Status"),
             ("deletion_requested_at", "Deletion Requested At"),
             ("deletion_feedback", "Deletion Feedback"),
+            ("acquisition_source", "Acquisition Source"),
+            ("acquisition_source_detail", "Acquisition Source Detail"),
         ]:
             if attr_name not in names:
                 profile.setdefault("attributes", []).append(
@@ -814,7 +818,7 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 detail=f"Update settings failed: {put_response.text}",
             )
         saved = await self.get_user_settings(user_id)
-        if not saved:
+        if not saved and settings:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=(
@@ -824,6 +828,165 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 ),
             )
         return {"sub": user_id, "settings": saved}
+
+    async def _load_admin_user(self, user_id: str) -> dict[str, Any]:
+        admin_token = await self._get_admin_access_token()
+        user_url = f"{self._admin_users_url}/{user_id}"
+        async with httpx.AsyncClient(
+            timeout=self._session_timeout, verify=self.settings.verify_ssl
+        ) as client:
+            response = await client.get(
+                user_url,
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"User not found: {user_id}",
+            )
+        return response.json()
+
+    async def set_user_attributes(
+        self, user_id: str, attributes: dict[str, Any]
+    ) -> None:
+        """Merge string attributes onto the Keycloak user (values stored as lists)."""
+        await self._ensure_settings_profile_attribute()
+        admin_token = await self._get_admin_access_token()
+        user_url = f"{self._admin_users_url}/{user_id}"
+        async with httpx.AsyncClient(
+            timeout=self._session_timeout, verify=self.settings.verify_ssl
+        ) as client:
+            get_response = await client.get(
+                user_url, headers={"Authorization": f"Bearer {admin_token}"}
+            )
+            if get_response.status_code >= 400:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"User not found: {user_id}",
+                )
+            user = get_response.json()
+            attrs = dict(user.get("attributes") or {})
+            for key, value in attributes.items():
+                if value is None:
+                    attrs.pop(key, None)
+                elif isinstance(value, list):
+                    attrs[key] = [str(v) for v in value]
+                else:
+                    attrs[key] = [str(value)]
+            user["attributes"] = attrs
+            put_response = await client.put(
+                user_url,
+                json=user,
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+        if put_response.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Update attributes failed: {put_response.text}",
+            )
+
+    async def is_user_deletion_pending(self, user_id: str) -> bool:
+        user = await self._load_admin_user(user_id)
+        return self._attr_first(user, "account_status") == "pending_deletion"
+
+    async def restore_user_account(self, user_id: str) -> bool:
+        if not await self.is_user_deletion_pending(user_id):
+            return False
+        await self.set_user_attributes(
+            user_id,
+            {
+                "account_status": "active",
+                "deletion_requested_at": None,
+                "deletion_feedback": None,
+            },
+        )
+        return True
+
+    async def get_acquisition(self, user_id: str) -> dict[str, str | None]:
+        await self._ensure_settings_profile_attribute()
+        user = await self._load_admin_user(user_id)
+        return {
+            "acquisition_source": self._attr_first(user, ATTR_ACQUISITION_SOURCE),
+            "acquisition_source_detail": self._attr_first(
+                user, ATTR_ACQUISITION_SOURCE_DETAIL
+            ),
+            "referral_code": self._attr_first(user, ATTR_REFERRAL_CODE),
+            "email": user.get("email"),
+        }
+
+    async def set_acquisition_once(
+        self,
+        user_id: str,
+        *,
+        acquisition_source: str,
+        acquisition_source_detail: str | None = None,
+        platform: str | None = None,
+    ) -> dict[str, str | None]:
+        """Set acquisition channel once; reject if already set. Fires marketing webhook."""
+        await self._ensure_settings_profile_attribute()
+        current = await self.get_acquisition(user_id)
+        if current.get("acquisition_source"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="acquisition_source is already set",
+            )
+        attrs: dict[str, Any] = {ATTR_ACQUISITION_SOURCE: acquisition_source}
+        if acquisition_source_detail:
+            attrs[ATTR_ACQUISITION_SOURCE_DETAIL] = acquisition_source_detail
+        else:
+            attrs[ATTR_ACQUISITION_SOURCE_DETAIL] = None
+        await self.set_user_attributes(user_id, attrs)
+        saved = await self.get_acquisition(user_id)
+        await self._emit_acquisition_webhook(
+            user_id=user_id,
+            email=saved.get("email"),
+            acquisition_source=acquisition_source,
+            acquisition_source_detail=acquisition_source_detail,
+            platform=platform,
+            referral_code=saved.get("referral_code"),
+        )
+        return saved
+
+    async def _emit_acquisition_webhook(
+        self,
+        *,
+        user_id: str,
+        email: str | None,
+        acquisition_source: str,
+        acquisition_source_detail: str | None,
+        platform: str | None,
+        referral_code: str | None,
+    ) -> None:
+        url = (self.settings.acquisition_webhook_url or "").strip()
+        if not url:
+            logger.info(
+                "acquisition_webhook_skipped user_id=%s (ACQUISITION_WEBHOOK_URL empty)",
+                user_id,
+            )
+            return
+        payload = {
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "user_id": user_id,
+            "email": email or "",
+            "acquisition_source": acquisition_source,
+            "acquisition_source_detail": acquisition_source_detail or "",
+            "platform": platform or "",
+            "referral_code": referral_code or "",
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._session_timeout, verify=self.settings.verify_ssl
+            ) as client:
+                response = await client.post(url, json=payload)
+            if response.status_code >= 400:
+                logger.warning(
+                    "acquisition_webhook_failed user_id=%s status=%s body=%s",
+                    user_id,
+                    response.status_code,
+                    response.text[:300],
+                )
+        except Exception:
+            logger.exception("acquisition_webhook_error user_id=%s", user_id)
 
     async def issue_service_token(self, audience: str | None = None) -> dict[str, Any]:
         data = {

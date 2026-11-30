@@ -30,6 +30,13 @@ class UserPlatformSettings(BaseSettings):
 
     service_token: str = Field(default="", alias="SERVICE_TOKEN")
 
+    support_issues_webhook_url: str = Field(
+        default="", alias="SUPPORT_ISSUES_WEBHOOK_URL"
+    )
+    support_status_callback_secret: str = Field(
+        default="", alias="SUPPORT_STATUS_CALLBACK_SECRET"
+    )
+
     model_config = SettingsConfigDict(
         env_file=(str(PLATFORM_ROOT / ".env"), str(PLATFORM_ROOT / ".secrets.env")),
         case_sensitive=False,

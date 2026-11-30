@@ -1,6 +1,10 @@
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, model_validator
+
+AcquisitionSource = Literal[
+    "google", "college", "linkedin", "instagram", "referral", "other"
+]
 
 
 class UserProfileResponse(BaseModel):
@@ -13,6 +17,9 @@ class UserProfileResponse(BaseModel):
     settings: dict[str, Any] = {}
     deletion_pending: bool = False
     account_restored: bool = False
+    acquisition_source: str | None = None
+    acquisition_source_detail: str | None = None
+    referral_code: str | None = None
 
 
 class AccountDeletionRequest(BaseModel):
@@ -21,3 +28,22 @@ class AccountDeletionRequest(BaseModel):
 
 class UpdateUserSettingsRequest(BaseModel):
     settings: dict[str, Any]
+
+
+class UpdateAcquisitionRequest(BaseModel):
+    acquisition_source: AcquisitionSource
+    acquisition_source_detail: str | None = Field(default=None, max_length=500)
+    platform: Literal["web", "ios", "android"] | None = None
+
+    @model_validator(mode="after")
+    def _require_detail_for_other(self) -> "UpdateAcquisitionRequest":
+        detail = (self.acquisition_source_detail or "").strip()
+        if self.acquisition_source == "other":
+            if not detail:
+                raise ValueError(
+                    "acquisition_source_detail is required when source is other"
+                )
+            self.acquisition_source_detail = detail
+        else:
+            self.acquisition_source_detail = None
+        return self
