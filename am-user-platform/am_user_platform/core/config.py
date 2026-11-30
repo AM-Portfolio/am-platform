@@ -29,6 +29,12 @@ class UserPlatformSettings(BaseSettings):
     postgres_ssl: bool = Field(default=False, alias="AM_USER_PLATFORM_POSTGRES_SSL")
 
     service_token: str = Field(default="", alias="SERVICE_TOKEN")
+    # Public, non-sensitive release policy consumed by Android and iOS clients.
+    # Kept in Helm values (not Vault) because it contains no credentials or
+    # customer data. See modules/mobile/api/update_policy_router.py.
+    mobile_update_policy_json: str = Field(
+        default="", alias="MOBILE_UPDATE_POLICY_JSON"
+    )
 
     model_config = SettingsConfigDict(
         env_file=(str(PLATFORM_ROOT / ".env"), str(PLATFORM_ROOT / ".secrets.env")),

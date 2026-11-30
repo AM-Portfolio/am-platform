@@ -44,3 +44,7 @@ ingress:
 env:
   APP_ENV: dev
   LOG_LEVEL: DEBUG
+  # Non-sensitive release policy. Set `mode: required` with a higher
+  # `min_supported_build` to exercise the mandatory-update path in dev.
+  MOBILE_UPDATE_POLICY_JSON: >-
+    {"revision":"dev-initial","policies":{"android:internal":{"mode":"off","latest_version":"2.0.2","latest_build":413,"min_supported_build":0},"ios:internal":{"mode":"off","latest_version":"2.0.2","latest_build":413,"min_supported_build":0}}}
