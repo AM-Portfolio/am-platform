@@ -3,7 +3,18 @@ from typing import Any, Literal
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
 AcquisitionSource = Literal[
-    "google", "college", "linkedin", "instagram", "referral", "other"
+    "google",
+    "youtube",
+    "instagram",
+    "facebook",
+    "x",
+    "linkedin",
+    "college",
+    "referral",
+    "friends_family",
+    "online_community",
+    "blog_news",
+    "other",
 ]
 
 

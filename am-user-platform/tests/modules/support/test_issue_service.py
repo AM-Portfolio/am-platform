@@ -53,17 +53,24 @@ def test_create_list_edit_cancel(postgres_ready: bool, user_id: str) -> None:
         ) as webhook:
             async with factory() as db:
                 svc = SupportIssueService(db)
-                created = await svc.create(
-                    user_id,
-                    "user@example.com",
-                    SupportIssueCreate(
-                        title="Cannot login",
-                        description="SSO fails",
-                        category="bug",
-                        platform="web",
-                    ),
-                )
+                with patch(
+                    "am_user_platform.modules.support.services.issue_service.notify_ticket_created",
+                ):
+                    created = await svc.create(
+                        user_id,
+                        "user@example.com",
+                        SupportIssueCreate(
+                            title="Cannot login",
+                            description="SSO fails",
+                            category="bug",
+                            platform="web",
+                            module="account",
+                        ),
+                    )
                 assert created.status == "open"
+                assert created.ticket_number >= 1
+                assert created.ticket_code.startswith("#TKT-")
+                assert created.module == "account"
                 listed = await svc.list_mine(user_id)
                 assert listed.total >= 1
                 assert any(i.id == created.id for i in listed.items)
@@ -105,11 +112,14 @@ def test_owner_isolation(
         ):
             async with factory() as db:
                 svc = SupportIssueService(db)
-                created = await svc.create(
-                    user_id,
-                    "a@example.com",
-                    SupportIssueCreate(title="Mine"),
-                )
+                with patch(
+                    "am_user_platform.modules.support.services.issue_service.notify_ticket_created",
+                ):
+                    created = await svc.create(
+                        user_id,
+                        "a@example.com",
+                        SupportIssueCreate(title="Mine"),
+                    )
                 with pytest.raises(ForbiddenError):
                     await svc.get_mine(other_user_id, created.id)
                 await db.commit()
@@ -126,7 +136,11 @@ def test_status_callback_resolve(postgres_ready: bool, user_id: str) -> None:
         with patch(
             "am_user_platform.modules.support.services.issue_service.post_support_webhook",
             new_callable=AsyncMock,
-        ):
+        ), patch(
+            "am_user_platform.modules.support.services.issue_service.notify_ticket_created",
+        ), patch(
+            "am_user_platform.modules.support.services.issue_service.notify_ticket_closed",
+        ) as closed_mail:
             async with factory() as db:
                 svc = SupportIssueService(db)
                 created = await svc.create(
@@ -139,6 +153,18 @@ def test_status_callback_resolve(postgres_ready: bool, user_id: str) -> None:
                 )
                 assert resolved.status == "resolved"
                 assert resolved.resolved_at is not None
+                assert closed_mail.call_count == 0
+                closed = await svc.apply_status_callback(
+                    created.id,
+                    SupportIssueStatus.closed.value,
+                    note="Fixed",
+                    closed_by_name="Ops Desk",
+                )
+                assert closed.status == "closed"
+                assert closed.closed_by_name == "Ops Desk"
+                assert closed_mail.call_count == 1
+                comments = await svc.list_comments(user_id, created.id)
+                assert any(c.body == "Fixed" for c in comments)
                 await db.commit()
 
     _run(_test())

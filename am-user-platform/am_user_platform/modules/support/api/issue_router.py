@@ -11,6 +11,8 @@ from am_platform_security import AuthContext, require_auth_context
 
 from am_user_platform.deps import get_support_issue_service
 from am_user_platform.modules.support.schemas.issue import (
+    SupportCommentCreate,
+    SupportCommentResponse,
     SupportIssueCreate,
     SupportIssueListResponse,
     SupportIssueResponse,
@@ -30,6 +32,15 @@ def _email_from_context(context: AuthContext) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return ""
+
+
+def _name_from_context(context: AuthContext) -> str:
+    claims = context.claims or {}
+    for key in ("name", "preferred_username", "email"):
+        value = claims.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return "You"
 
 
 @router.get("/issues", response_model=APIResponse[SupportIssueListResponse])
@@ -87,4 +98,38 @@ async def cancel_issue(
     service: SupportIssueService = Depends(get_support_issue_service),
 ):
     data = await service.cancel_mine(context.subject, issue_id)
+    return APIResponse(data=data)
+
+
+@router.get(
+    "/issues/{issue_id}/comments",
+    response_model=APIResponse[list[SupportCommentResponse]],
+)
+async def list_comments(
+    issue_id: uuid.UUID,
+    context: AuthContext = Depends(UserAuth),
+    service: SupportIssueService = Depends(get_support_issue_service),
+):
+    data = await service.list_comments(context.subject, issue_id)
+    return APIResponse(data=data)
+
+
+@router.post(
+    "/issues/{issue_id}/comments",
+    response_model=APIResponse[SupportCommentResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_comment(
+    issue_id: uuid.UUID,
+    payload: SupportCommentCreate,
+    context: AuthContext = Depends(UserAuth),
+    service: SupportIssueService = Depends(get_support_issue_service),
+):
+    data = await service.add_user_comment(
+        context.subject,
+        issue_id,
+        payload,
+        author_name=_name_from_context(context),
+        author_email=_email_from_context(context),
+    )
     return APIResponse(data=data)

@@ -61,6 +61,59 @@ async def init_db() -> None:
         for schema in schemas:
             await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
         await conn.run_sync(Base.metadata.create_all)
+        # Additive support v2 columns for existing dig/dev DBs (create_all won't ALTER).
+        await conn.execute(
+            text(
+                """
+                ALTER TABLE support.support_issues
+                  ADD COLUMN IF NOT EXISTS ticket_number INTEGER;
+                ALTER TABLE support.support_issues
+                  ADD COLUMN IF NOT EXISTS module VARCHAR(64) NOT NULL DEFAULT 'other';
+                ALTER TABLE support.support_issues
+                  ADD COLUMN IF NOT EXISTS title_preset_id VARCHAR(128);
+                ALTER TABLE support.support_issues
+                  ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(256);
+                ALTER TABLE support.support_issues
+                  ADD COLUMN IF NOT EXISTS closed_by_email VARCHAR(320);
+                """
+            )
+        )
+        await conn.execute(
+            text(
+                """
+                WITH numbered AS (
+                  SELECT id, ROW_NUMBER() OVER (ORDER BY created_at ASC) AS rn
+                  FROM support.support_issues
+                  WHERE ticket_number IS NULL
+                )
+                UPDATE support.support_issues s
+                SET ticket_number = n.rn
+                FROM numbered n
+                WHERE s.id = n.id AND s.ticket_number IS NULL;
+                """
+            )
+        )
+        await conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                  IF EXISTS (
+                    SELECT 1 FROM support.support_issues WHERE ticket_number IS NULL
+                  ) THEN
+                    RAISE NOTICE 'support ticket_number still null for some rows';
+                  ELSE
+                    BEGIN
+                      ALTER TABLE support.support_issues
+                        ALTER COLUMN ticket_number SET NOT NULL;
+                    EXCEPTION WHEN others THEN
+                      NULL;
+                    END;
+                  END IF;
+                END $$;
+                """
+            )
+        )
     logger.info("Database schema ready", extra={"table_count": len(tables)})
 
 

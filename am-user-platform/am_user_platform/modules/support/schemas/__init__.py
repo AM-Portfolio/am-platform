@@ -1,4 +1,7 @@
 from am_user_platform.modules.support.schemas.issue import (
+    SupportCommentCallback,
+    SupportCommentCreate,
+    SupportCommentResponse,
     SupportIssueCreate,
     SupportIssueListResponse,
     SupportIssueResponse,
@@ -7,6 +10,9 @@ from am_user_platform.modules.support.schemas.issue import (
 )
 
 __all__ = [
+    "SupportCommentCallback",
+    "SupportCommentCreate",
+    "SupportCommentResponse",
     "SupportIssueCreate",
     "SupportIssueListResponse",
     "SupportIssueResponse",

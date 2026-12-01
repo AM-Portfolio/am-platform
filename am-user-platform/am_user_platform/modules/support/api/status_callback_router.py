@@ -1,4 +1,4 @@
-"""Ops status callback — shared secret from n8n Sheet → Postgres."""
+"""Ops status/comment callbacks — shared secret from n8n Sheet → Postgres."""
 
 from __future__ import annotations
 
@@ -11,12 +11,13 @@ from am_platform_common import APIResponse
 from am_user_platform.core.config import get_settings
 from am_user_platform.deps import get_support_issue_service
 from am_user_platform.modules.support.schemas.issue import (
+    SupportCommentCallback,
+    SupportCommentResponse,
     SupportIssueResponse,
     SupportStatusCallback,
 )
 from am_user_platform.modules.support.services.issue_service import SupportIssueService
 
-# Same public ingress prefix as user APIs (`/v1/user-platform`); auth is shared secret.
 router = APIRouter(prefix="/v1/user-platform/support", tags=["support-internal"])
 
 
@@ -46,5 +47,30 @@ async def status_callback(
     _: None = Depends(_require_callback_secret),
     service: SupportIssueService = Depends(get_support_issue_service),
 ):
-    data = await service.apply_status_callback(payload.issue_id, payload.status)
+    data = await service.apply_status_callback(
+        payload.issue_id,
+        payload.status,
+        note=payload.note,
+        closed_by_name=payload.closed_by_name,
+        closed_by_email=payload.closed_by_email,
+    )
+    return APIResponse(data=data)
+
+
+@router.post(
+    "/comment-callback",
+    response_model=APIResponse[SupportCommentResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+async def comment_callback(
+    payload: SupportCommentCallback,
+    _: None = Depends(_require_callback_secret),
+    service: SupportIssueService = Depends(get_support_issue_service),
+):
+    data = await service.add_resolver_comment(
+        payload.issue_id,
+        body=payload.body,
+        author_name=payload.author_name,
+        author_email=payload.author_email,
+    )
     return APIResponse(data=data)
