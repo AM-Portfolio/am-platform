@@ -62,22 +62,15 @@ async def init_db() -> None:
             await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
         await conn.run_sync(Base.metadata.create_all)
         # Additive support v2 columns for existing dig/dev DBs (create_all won't ALTER).
-        await conn.execute(
-            text(
-                """
-                ALTER TABLE support.support_issues
-                  ADD COLUMN IF NOT EXISTS ticket_number INTEGER;
-                ALTER TABLE support.support_issues
-                  ADD COLUMN IF NOT EXISTS module VARCHAR(64) NOT NULL DEFAULT 'other';
-                ALTER TABLE support.support_issues
-                  ADD COLUMN IF NOT EXISTS title_preset_id VARCHAR(128);
-                ALTER TABLE support.support_issues
-                  ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(256);
-                ALTER TABLE support.support_issues
-                  ADD COLUMN IF NOT EXISTS closed_by_email VARCHAR(320);
-                """
-            )
-        )
+        # asyncpg rejects multi-statement prepared SQL — run each ALTER alone.
+        for ddl in (
+            "ALTER TABLE support.support_issues ADD COLUMN IF NOT EXISTS ticket_number INTEGER",
+            "ALTER TABLE support.support_issues ADD COLUMN IF NOT EXISTS module VARCHAR(64) NOT NULL DEFAULT 'other'",
+            "ALTER TABLE support.support_issues ADD COLUMN IF NOT EXISTS title_preset_id VARCHAR(128)",
+            "ALTER TABLE support.support_issues ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(256)",
+            "ALTER TABLE support.support_issues ADD COLUMN IF NOT EXISTS closed_by_email VARCHAR(320)",
+        ):
+            await conn.execute(text(ddl))
         await conn.execute(
             text(
                 """
