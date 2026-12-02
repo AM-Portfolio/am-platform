@@ -87,3 +87,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# local deploy/watch logs
+.tmp-*.log
