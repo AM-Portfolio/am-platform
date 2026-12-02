@@ -24,6 +24,8 @@ ATTR_REFERRAL_CODE = "asraxReferralCode"
 ATTR_DEVICE_ID = "asraxDeviceId"
 ATTR_USER_REGISTERED_EVENT = "asraxUserRegisteredEventSent"
 ATTR_EMAIL_VERIFIED_EVENT = "asraxEmailVerifiedEventSent"
+ATTR_ACQUISITION_SOURCE = "acquisition_source"
+ATTR_ACQUISITION_SOURCE_DETAIL = "acquisition_source_detail"
 
 
 def normalize_optional_str(value: str | None) -> str | None:

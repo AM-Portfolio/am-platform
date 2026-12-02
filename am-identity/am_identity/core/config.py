@@ -71,6 +71,9 @@ class IdentitySettings(BaseSettings):
     kafka_username: str = Field(default="", alias="KAFKA_USERNAME")
     kafka_password: str = Field(default="", alias="KAFKA_PASSWORD")
 
+    # Marketing acquisition → n8n → Google Sheets (empty until wired in Vault).
+    acquisition_webhook_url: str = Field(default="", alias="ACQUISITION_WEBHOOK_URL")
+
     model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=False,
