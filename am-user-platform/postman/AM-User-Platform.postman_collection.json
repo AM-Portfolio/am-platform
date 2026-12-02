@@ -73,6 +73,18 @@
     {
       "key": "agent_type",
       "value": "fin_portfolio"
+    },
+    {
+      "key": "issue_id",
+      "value": ""
+    },
+    {
+      "key": "am_user_platform_base_url",
+      "value": "https://am-dev.asrax.in"
+    },
+    {
+      "key": "access_token",
+      "value": ""
     }
   ],
   "item": [
@@ -89,7 +101,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{identity_base_url}}/identity/auth/login",
+            "url": "{{identity_base_url}}/auth/login",
             "description": "User JWT. Saves access_token + user_sub. Use this in browser.",
             "body": {
               "mode": "raw",
@@ -631,6 +643,387 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "05 Support Issues",
+      "description": "User support tickets \u2192 Postgres + n8n SupportIssues sheet (Asrax/Support/AM SupportIssues DEV).",
+      "item": [
+        {
+          "name": "List My Issues",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}",
+                "disabled": true
+              },
+              {
+                "key": "X-Api-Secret",
+                "value": "{{api_secret}}",
+                "disabled": true
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{am_user_platform_base_url}}/support/issues?limit=50&offset=0",
+              "host": [
+                "{{am_user_platform_base_url}}"
+              ],
+              "path": [
+                "v1",
+                "user-platform",
+                "support",
+                "issues"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "List My Issues",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Issue",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}",
+                "disabled": true
+              },
+              {
+                "key": "X-Api-Secret",
+                "value": "{{api_secret}}",
+                "disabled": true
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{am_user_platform_base_url}}/support/issues",
+              "host": [
+                "{{am_user_platform_base_url}}"
+              ],
+              "path": [
+                "v1",
+                "user-platform",
+                "support",
+                "issues"
+              ]
+            },
+            "description": "Create Issue",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman E2E support incident\",\n  \"description\": \"Raised via Postman/MCP to verify SupportIssues sheet sync\",\n  \"category\": \"bug\",\n  \"platform\": \"web\",\n  \"attachment_urls\": [],\n  \"page_url\": \"https://am-dev.asrax.in/\",\n  \"app_version\": \"dev-postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 200 || pm.response.code >= 300) return;",
+                  "try {",
+                  "  const body = pm.response.json();",
+                  "  const d = body.data || body;",
+                  "  if (d && d.id) {",
+                  "    pm.environment.set(\"issue_id\", d.id);",
+                  "    pm.collectionVariables.set(\"issue_id\", d.id);",
+                  "  }",
+                  "} catch (e) {}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Issue",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}",
+                "disabled": true
+              },
+              {
+                "key": "X-Api-Secret",
+                "value": "{{api_secret}}",
+                "disabled": true
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{am_user_platform_base_url}}/support/issues/:issue_id",
+              "host": [
+                "{{am_user_platform_base_url}}"
+              ],
+              "path": [
+                "v1",
+                "user-platform",
+                "support",
+                "issues",
+                ":issue_id"
+              ],
+              "variable": [
+                {
+                  "key": "issue_id",
+                  "value": "{{issue_id}}"
+                }
+              ]
+            },
+            "description": "Get Issue",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Issue",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}",
+                "disabled": true
+              },
+              {
+                "key": "X-Api-Secret",
+                "value": "{{api_secret}}",
+                "disabled": true
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{am_user_platform_base_url}}/support/issues/:issue_id",
+              "host": [
+                "{{am_user_platform_base_url}}"
+              ],
+              "path": [
+                "v1",
+                "user-platform",
+                "support",
+                "issues",
+                ":issue_id"
+              ],
+              "variable": [
+                {
+                  "key": "issue_id",
+                  "value": "{{issue_id}}"
+                }
+              ]
+            },
+            "description": "Update Issue",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Issue",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}",
+                "disabled": true
+              },
+              {
+                "key": "X-Api-Secret",
+                "value": "{{api_secret}}",
+                "disabled": true
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{am_user_platform_base_url}}/support/issues/:issue_id",
+              "host": [
+                "{{am_user_platform_base_url}}"
+              ],
+              "path": [
+                "v1",
+                "user-platform",
+                "support",
+                "issues",
+                ":issue_id"
+              ],
+              "variable": [
+                {
+                  "key": "issue_id",
+                  "value": "{{issue_id}}"
+                }
+              ]
+            },
+            "description": "Cancel Issue",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Status Callback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}",
+                "disabled": true
+              },
+              {
+                "key": "X-Api-Secret",
+                "value": "{{api_secret}}",
+                "disabled": true
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{am_user_platform_base_url}}/support/status-callback",
+              "host": [
+                "{{am_user_platform_base_url}}"
+              ],
+              "path": [
+                "v1",
+                "user-platform",
+                "support",
+                "status-callback"
+              ]
+            },
+            "description": "Status Callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  }
 }

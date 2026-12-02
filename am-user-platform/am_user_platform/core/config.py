@@ -36,6 +36,25 @@ class UserPlatformSettings(BaseSettings):
         default="", alias="MOBILE_UPDATE_POLICY_JSON"
     )
 
+    support_issues_webhook_url: str = Field(
+        default="", alias="SUPPORT_ISSUES_WEBHOOK_URL"
+    )
+    support_status_callback_secret: str = Field(
+        default="", alias="SUPPORT_STATUS_CALLBACK_SECRET"
+    )
+    support_ops_email: str = Field(default="", alias="SUPPORT_OPS_EMAIL")
+
+    smtp_host: str = Field(default="", alias="SMTP_HOST")
+    smtp_port: int = Field(default=465, alias="SMTP_PORT")
+    smtp_user: str = Field(default="", alias="SMTP_USER")
+    smtp_password: str = Field(default="", alias="SMTP_PASSWORD")
+    smtp_from: str = Field(default="", alias="SMTP_FROM")
+    smtp_from_display_name: str = Field(
+        default="Asrax Support", alias="SMTP_FROM_DISPLAY_NAME"
+    )
+    smtp_ssl: bool = Field(default=True, alias="SMTP_SSL")
+    smtp_starttls: bool = Field(default=False, alias="SMTP_STARTTLS")
+
     model_config = SettingsConfigDict(
         env_file=(str(PLATFORM_ROOT / ".env"), str(PLATFORM_ROOT / ".secrets.env")),
         case_sensitive=False,

@@ -12,6 +12,7 @@ from am_identity.providers.interface import IIdentityProvider
 from am_identity.schemas.security import LoginSessionResponse, SecurityEventResponse
 from am_identity.schemas.user import (
     AccountDeletionRequest,
+    UpdateAcquisitionRequest,
     UpdateUserSettingsRequest,
     UserProfileResponse,
 )
@@ -53,6 +54,7 @@ async def get_me(
 
     deletion_pending = await provider.is_user_deletion_pending(context.subject)
     account_restored = False
+    acquisition = await provider.get_acquisition(context.subject)
 
     return UserProfileResponse(
         sub=user_info.get("sub", context.subject),
@@ -64,6 +66,9 @@ async def get_me(
         settings=settings,
         deletion_pending=deletion_pending,
         account_restored=account_restored,
+        acquisition_source=acquisition.get("acquisition_source"),
+        acquisition_source_detail=acquisition.get("acquisition_source_detail"),
+        referral_code=acquisition.get("referral_code"),
     )
 
 
@@ -126,6 +131,22 @@ async def update_my_settings(
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
     return await provider.update_user_settings(context.subject, payload.settings)
+
+
+@router.patch("/me/acquisition", response_model=UserProfileResponse)
+async def update_my_acquisition(
+    payload: UpdateAcquisitionRequest,
+    context: AuthContext = Depends(require_auth_context()),
+    provider: IIdentityProvider = Depends(get_identity_provider),
+):
+    """One-time marketing channel (presets or other+detail). No Skip."""
+    await provider.set_acquisition_once(
+        context.subject,
+        acquisition_source=payload.acquisition_source,
+        acquisition_source_detail=payload.acquisition_source_detail,
+        platform=payload.platform,
+    )
+    return await get_me(context=context, provider=provider)
 
 
 @router.get("/me/security-events", response_model=list[SecurityEventResponse])

@@ -30,6 +30,7 @@ vault:
         PURGE_ENABLED: "PURGE_ENABLED"
         PURGE_PERIOD_DAYS: "PURGE_PERIOD_DAYS"
         PURGE_PERIOD_MINUTES: "PURGE_PERIOD_MINUTES"
+        ACQUISITION_WEBHOOK_URL: "ACQUISITION_WEBHOOK_URL"
     # Same infra path / keys as am-notification (referral events producer).
     kafka:
       mappings:

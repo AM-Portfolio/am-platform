@@ -9,6 +9,10 @@ from am_user_platform.modules.ai.api.session_router import router as session_ai_
 from am_user_platform.modules.mobile.api.update_policy_router import (
     router as mobile_update_policy_router,
 )
+from am_user_platform.modules.support.api.issue_router import router as support_router
+from am_user_platform.modules.support.api.status_callback_router import (
+    router as support_callback_router,
+)
 from am_user_platform.core.config import get_settings
 from am_user_platform.core.database import close_db, init_db, ping_db
 from am_user_platform.core.log_utils import get_logger
@@ -34,7 +38,7 @@ async def lifespan(_: FastAPI):
         await init_db()
     except Exception:
         logger.exception(
-            "Database init failed — health will report degraded until Postgres is available"
+            "Database init failed â€” health will report degraded until Postgres is available"
         )
     yield
     await close_db()
@@ -44,7 +48,9 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="AM User Platform Service",
     version="0.1.0",
-    description="User-facing platform state — AI chat memory (ai module), preferences, corp",
+    description=(
+        "User-facing platform state â€” AI chat memory, support tickets, preferences"
+    ),
     lifespan=lifespan,
 )
 app.add_middleware(LoggingMiddleware)
@@ -131,3 +137,5 @@ async def ready() -> dict[str, object]:
 app.include_router(session_ai_router)
 app.include_router(internal_ai_router)
 app.include_router(mobile_update_policy_router)
+app.include_router(support_router)
+app.include_router(support_callback_router)
