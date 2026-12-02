@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 import re
-
 
 _PASSWORD_POLICY = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$")
 _PHONE_POLICY = re.compile(r"^\+?[1-9]\d{9,14}$")
@@ -19,9 +20,7 @@ def _validate_password(value: str) -> str:
 def _validate_phone(value: str) -> str:
     cleaned = re.sub(r"[\s\-()]", "", value.strip())
     if not _PHONE_POLICY.match(cleaned):
-        raise ValueError(
-            "Phone must be 10–15 digits, optionally starting with +"
-        )
+        raise ValueError("Phone must be 10–15 digits, optionally starting with +")
     return cleaned
 
 
@@ -38,6 +37,9 @@ class RegisterRequest(BaseModel):
     first_name: str | None = None
     last_name: str | None = None
     phone: str | None = None
+    # Opaque at identity — subscription validates code / device rules.
+    referral_code: str | None = Field(default=None, max_length=64)
+    device_id: str | None = Field(default=None, max_length=128)
 
     @field_validator("password")
     @classmethod
@@ -51,17 +53,28 @@ class RegisterRequest(BaseModel):
             return None
         return _validate_phone(value)
 
+    @field_validator("referral_code", "device_id")
+    @classmethod
+    def strip_optional(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
+
+
 class LoginRequest(BaseModel):
     username: str
     password: str
+    platform: Literal["web", "android", "ios"] | None = None
 
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+    client_id: str | None = None
 
 
 class LogoutRequest(BaseModel):
     refresh_token: str
+    client_id: str | None = None
 
 
 class OTPLoginRequest(BaseModel):
@@ -71,6 +84,15 @@ class OTPLoginRequest(BaseModel):
 
 class GoogleAuthURLRequest(BaseModel):
     redirect_uri: str
+    referral_code: str | None = Field(default=None, max_length=64)
+    device_id: str | None = Field(default=None, max_length=128)
+
+    @field_validator("referral_code", "device_id")
+    @classmethod
+    def strip_optional(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
 
 
 class GoogleAuthURLResponse(BaseModel):
@@ -83,10 +105,36 @@ class GoogleCallbackRequest(BaseModel):
     code: str
     state: str
     redirect_uri: str
+    # Prefer codes stashed at /google/url; body fields are a fallback for clients
+    # that cannot round-trip state storage.
+    referral_code: str | None = Field(default=None, max_length=64)
+    device_id: str | None = Field(default=None, max_length=128)
+
+    @field_validator("referral_code", "device_id")
+    @classmethod
+    def strip_optional(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
 
 
 class GoogleTokenRequest(BaseModel):
     id_token: str
+    referral_code: str | None = Field(default=None, max_length=64)
+    device_id: str | None = Field(default=None, max_length=128)
+
+    @field_validator("referral_code", "device_id")
+    @classmethod
+    def strip_optional(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
+
+
+class AppleTokenRequest(BaseModel):
+    id_token: str
+    given_name: str | None = Field(default=None, max_length=100)
+    family_name: str | None = Field(default=None, max_length=100)
 
 
 class TokenResponse(BaseModel):

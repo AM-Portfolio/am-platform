@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import secrets
 import time
 from typing import Any
@@ -13,6 +14,18 @@ from fastapi import HTTPException, status
 from jwt import InvalidTokenError, PyJWKClient, PyJWKClientConnectionError
 
 from am_identity.core.config import IdentitySettings
+from am_identity.core.kafka import (
+    ATTR_ACQUISITION_SOURCE,
+    ATTR_ACQUISITION_SOURCE_DETAIL,
+    ATTR_DEVICE_ID,
+    ATTR_EMAIL_VERIFIED_EVENT,
+    ATTR_REFERRAL_CODE,
+    ATTR_USER_REGISTERED_EVENT,
+    normalize_optional_str,
+    normalize_referral_code,
+    publish_email_verified,
+    publish_user_registered,
+)
 from am_identity.email.smtp_client import SmtpNotConfiguredError, send_auth_email
 from am_identity.email.templates import build_reset_password, build_welcome_verify_email
 from am_identity.email.tokens import (
@@ -26,8 +39,11 @@ from am_identity.schemas.auth import RegisterRequest
 
 # Required for /userinfo and OIDC profile claims (without openid, userinfo returns 403).
 _OIDC_USER_SCOPES = "openid profile email"
+logger = logging.getLogger(__name__)
 _GOOGLE_ISSUER = "https://accounts.google.com"
 _GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
+_APPLE_ISSUER = "https://appleid.apple.com"
+_APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
 _VERIFY_JTI_ATTR = "asraxVerifyJti"
 _RESET_JTI_ATTR = "asraxResetJti"
 _VERIFY_CODE_ATTR = "asraxVerifyCode"
@@ -41,6 +57,10 @@ _AUTH_MAIL_PROFILE_ATTRS = (
     _RESET_CODE_ATTR,
     _VERIFY_TOKEN_ATTR,
     _RESET_TOKEN_ATTR,
+    ATTR_REFERRAL_CODE,
+    ATTR_DEVICE_ID,
+    ATTR_USER_REGISTERED_EVENT,
+    ATTR_EMAIL_VERIFIED_EVENT,
 )
 _JWKS_REQUEST_HEADERS = {
     "User-Agent": "am-identity-service/1.0",
@@ -89,18 +109,28 @@ class KeycloakIdentityProvider(IIdentityProvider):
         self._admin_roles_url = (
             f"{keycloak_base}/admin/realms/{settings.keycloak_realm}/roles"
         )
+        self._admin_sessions_url = (
+            f"{keycloak_base}/admin/realms/{settings.keycloak_realm}/sessions"
+        )
         self._auth_url = f"{self._openid_base}/auth"
         self._session_timeout = 20.0
         self._http_headers = {
             "User-Agent": "am-identity-service/1.0",
             "Accept": "application/json",
         }
-        self._google_states: dict[str, tuple[str, float]] = {}
+        self._google_states: dict[str, dict[str, Any]] = {}
+        self.client = httpx.AsyncClient(
+            timeout=self._session_timeout, verify=settings.verify_ssl
+        )
         self._allowed_redirect_uris = {
             uri.strip()
             for uri in settings.allowed_google_redirect_uris.split(",")
             if uri.strip()
         }
+        if not self._allowed_redirect_uris:
+            raise ValueError(
+                "ALLOWED_GOOGLE_REDIRECT_URIS is empty — set via Vault for this environment"
+            )
         self._settings_profile_ready = False
         self._auth_mail_profile_ready = False
         self._user_profile_url = (
@@ -108,6 +138,12 @@ class KeycloakIdentityProvider(IIdentityProvider):
         )
         self._google_jwk_client = PyJWKClient(
             _GOOGLE_JWKS_URL,
+            headers=_JWKS_REQUEST_HEADERS,
+            cache_jwk_set=True,
+            lifespan=300,
+        )
+        self._apple_jwk_client = PyJWKClient(
+            _APPLE_JWKS_URL,
             headers=_JWKS_REQUEST_HEADERS,
             cache_jwk_set=True,
             lifespan=300,
@@ -142,7 +178,9 @@ class KeycloakIdentityProvider(IIdentityProvider):
             )
         return claims
 
-    async def _find_user_by_email(self, email: str, admin_token: str) -> dict[str, Any] | None:
+    async def _find_user_by_email(
+        self, email: str, admin_token: str
+    ) -> dict[str, Any] | None:
         async with httpx.AsyncClient(
             timeout=self._session_timeout, verify=self.settings.verify_ssl
         ) as client:
@@ -159,13 +197,23 @@ class KeycloakIdentityProvider(IIdentityProvider):
         users = response.json()
         return users[0] if users else None
 
-    async def _ensure_google_user(self, claims: dict[str, Any]) -> str:
+    async def _ensure_google_user(
+        self,
+        claims: dict[str, Any],
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> tuple[str, bool]:
+        """Provision/link Google user. Returns (user_id, created_new)."""
         email = str(claims["email"])
         google_sub = str(claims["sub"])
         admin_token = await self._get_admin_access_token()
         existing = await self._find_user_by_email(email, admin_token)
+        created_new = existing is None
+        code = normalize_referral_code(referral_code)
+        device = normalize_optional_str(device_id)
         if existing is None:
-            payload = {
+            payload: dict[str, Any] = {
                 "username": email,
                 "email": email,
                 "enabled": True,
@@ -173,6 +221,13 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 "firstName": claims.get("given_name") or claims.get("name") or email,
                 "lastName": claims.get("family_name") or "",
             }
+            attrs: dict[str, list[str]] = {}
+            if code:
+                attrs[ATTR_REFERRAL_CODE] = [code]
+            if device:
+                attrs[ATTR_DEVICE_ID] = [device]
+            if attrs:
+                payload["attributes"] = attrs
             async with httpx.AsyncClient(
                 timeout=self._session_timeout, verify=self.settings.verify_ssl
             ) as client:
@@ -215,7 +270,154 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Failed to link Google identity: {link_response.text}",
             )
-        return user_id
+        return user_id, created_new
+
+    async def _store_signup_attribution(
+        self,
+        user_id: str,
+        *,
+        referral_code: str | None,
+        device_id: str | None,
+    ) -> tuple[str | None, str | None]:
+        code = normalize_referral_code(referral_code)
+        device = normalize_optional_str(device_id)
+        updates: dict[str, str | None] = {}
+        if code is not None:
+            updates[ATTR_REFERRAL_CODE] = code
+        if device is not None:
+            updates[ATTR_DEVICE_ID] = device
+        if updates:
+            await self._set_user_attrs(user_id, updates)
+        return code, device
+
+    async def _signup_attrs_for_user(
+        self, user_id: str
+    ) -> tuple[str | None, str | None, str | None]:
+        """Return (email, referral_code, device_id) from Keycloak user."""
+        admin_token = await self._get_admin_access_token()
+        user = await self._get_raw_user(user_id, admin_token)
+        email = user.get("email") or user.get("username") or ""
+        return (
+            str(email) if email else "",
+            self._attr_first(user, ATTR_REFERRAL_CODE),
+            self._attr_first(user, ATTR_DEVICE_ID),
+        )
+
+    async def _emit_user_registered(
+        self,
+        *,
+        user_id: str,
+        email: str,
+        referral_code: str | None,
+        device_id: str | None,
+    ) -> bool:
+        """Publish user_registered at most once per user. Returns True if published."""
+        admin_token = await self._get_admin_access_token()
+        user = await self._get_raw_user(user_id, admin_token)
+        if self._attr_first(user, ATTR_USER_REGISTERED_EVENT) == "1":
+            return False
+        try:
+            await publish_user_registered(
+                user_id=user_id,
+                email=email,
+                referral_code=referral_code,
+                device_id=device_id,
+            )
+        except Exception:
+            logger.exception(
+                "failed_to_publish_user_registered user_id=%s", user_id
+            )
+            return False
+        try:
+            await self._set_user_attrs(user_id, {ATTR_USER_REGISTERED_EVENT: "1"})
+        except Exception:
+            logger.exception(
+                "failed_to_persist_user_registered_event_flag user_id=%s", user_id
+            )
+        return True
+
+    async def _emit_email_verified_once(
+        self,
+        *,
+        user_id: str,
+        email: str | None = None,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> bool:
+        """Publish email_verified at most once per user. Returns True if published."""
+        admin_token = await self._get_admin_access_token()
+        user = await self._get_raw_user(user_id, admin_token)
+        if self._attr_first(user, ATTR_EMAIL_VERIFIED_EVENT) == "1":
+            return False
+        resolved_email = email or user.get("email") or user.get("username") or ""
+        code = (
+            referral_code
+            if referral_code is not None
+            else self._attr_first(user, ATTR_REFERRAL_CODE)
+        )
+        device = (
+            device_id
+            if device_id is not None
+            else self._attr_first(user, ATTR_DEVICE_ID)
+        )
+        try:
+            await publish_email_verified(
+                user_id=user_id,
+                email=str(resolved_email),
+                referral_code=code,
+                device_id=device,
+            )
+        except Exception:
+            logger.exception(
+                "failed_to_publish_email_verified user_id=%s", user_id
+            )
+            return False
+        try:
+            await self._set_user_attrs(user_id, {ATTR_EMAIL_VERIFIED_EVENT: "1"})
+        except Exception:
+            logger.exception(
+                "failed_to_persist_email_verified_event_flag user_id=%s", user_id
+            )
+        return True
+
+    async def _maybe_capture_broker_google_signup(
+        self,
+        tokens: dict[str, Any],
+        *,
+        referral_code: str | None,
+        device_id: str | None,
+    ) -> None:
+        """Best-effort lifecycle events for Keycloak Google broker first login."""
+        access_token = tokens.get("access_token")
+        if not access_token:
+            return
+        info = await self.get_current_user_info(access_token)
+        user_id = info.get("sub")
+        if not user_id:
+            return
+        email = str(info.get("email") or "")
+        code = normalize_referral_code(referral_code)
+        device = normalize_optional_str(device_id)
+        if code or device:
+            await self._store_signup_attribution(
+                user_id, referral_code=code, device_id=device
+            )
+        await self._emit_user_registered(
+            user_id=user_id,
+            email=email,
+            referral_code=code,
+            device_id=device,
+        )
+        email_verified = bool(
+            info.get("email_verified") or info.get("emailVerified")
+        )
+        if email_verified:
+            await self._emit_email_verified_once(
+                user_id=user_id,
+                email=email,
+                referral_code=code,
+                device_id=device,
+            )
 
     async def _issue_tokens_for_user(self, user_id: str) -> dict[str, Any]:
         return await self._request_token(
@@ -227,6 +429,9 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 "scope": _OIDC_USER_SCOPES,
             }
         )
+
+    async def issue_user_session_tokens(self, user_id: str) -> dict[str, Any]:
+        return await self._issue_tokens_for_user(user_id)
 
     async def _request_token(self, data: dict[str, str]) -> dict[str, Any]:
         async with httpx.AsyncClient(
@@ -250,6 +455,54 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 detail=f"Token request failed: {body}",
             )
         return response.json()
+
+    def _resolve_oauth_client(
+        self, *, platform: str | None = None, client_id: str | None = None
+    ) -> tuple[str, str | None]:
+        resolved = client_id
+        if resolved is None and platform == "android":
+            resolved = self.settings.android_client_id
+        elif resolved is None and platform == "ios":
+            resolved = self.settings.ios_client_id
+        elif resolved is None and platform == "web":
+            resolved = self.settings.web_client_id
+
+        public_clients = {
+            self.settings.web_client_id,
+            self.settings.android_client_id,
+            self.settings.ios_client_id,
+        }
+        if resolved in public_clients:
+            return resolved, None
+        return self.settings.identity_client_id, self.settings.identity_client_secret
+
+    def _token_form(
+        self,
+        *,
+        grant_type: str,
+        platform: str | None = None,
+        client_id: str | None = None,
+        refresh_token: str | None = None,
+        username: str | None = None,
+        password: str | None = None,
+    ) -> dict[str, str]:
+        oauth_client_id, oauth_secret = self._resolve_oauth_client(
+            platform=platform, client_id=client_id
+        )
+        form: dict[str, str] = {
+            "grant_type": grant_type,
+            "client_id": oauth_client_id,
+            "scope": _OIDC_USER_SCOPES,
+        }
+        if oauth_secret:
+            form["client_secret"] = oauth_secret
+        if refresh_token:
+            form["refresh_token"] = refresh_token
+        if username:
+            form["username"] = username
+        if password:
+            form["password"] = password
+        return form
 
     async def _get_admin_access_token(self) -> str:
         async with httpx.AsyncClient(
@@ -278,6 +531,8 @@ class KeycloakIdentityProvider(IIdentityProvider):
 
     async def create_user(self, payload: RegisterRequest) -> dict[str, Any]:
         admin_token = await self._get_admin_access_token()
+        code = normalize_referral_code(payload.referral_code)
+        device = normalize_optional_str(payload.device_id)
         req: dict[str, Any] = {
             "username": payload.email,
             "email": payload.email,
@@ -290,8 +545,15 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 {"type": "password", "value": payload.password, "temporary": False}
             ],
         }
+        attrs: dict[str, list[str]] = {}
         if payload.phone:
-            req["attributes"] = {"phone": [payload.phone]}
+            attrs["phone"] = [payload.phone]
+        if code:
+            attrs[ATTR_REFERRAL_CODE] = [code]
+        if device:
+            attrs[ATTR_DEVICE_ID] = [device]
+        if attrs:
+            req["attributes"] = attrs
         async with httpx.AsyncClient(
             timeout=self._session_timeout, verify=self.settings.verify_ssl
         ) as client:
@@ -312,34 +574,68 @@ class KeycloakIdentityProvider(IIdentityProvider):
         if not user_id:
             found = await self._find_user_by_email(payload.email, admin_token)
             user_id = found.get("id") if found else None
+        email_sent = False
+        email_error: str | None = None
         if user_id:
+            # Ensure profile attrs exist + re-apply if Keycloak dropped unknowns.
+            if code or device:
+                try:
+                    await self._store_signup_attribution(
+                        user_id, referral_code=code, device_id=device
+                    )
+                except Exception:
+                    logger.exception(
+                        "failed_to_persist_signup_attribution user_id=%s", user_id
+                    )
+            await self._emit_user_registered(
+                user_id=user_id,
+                email=str(payload.email),
+                referral_code=code,
+                device_id=device,
+            )
             try:
                 await self.send_verify_email(user_id)
-            except HTTPException:
-                # User is created; mail failure should not undo registration.
-                pass
+                email_sent = True
+            except HTTPException as exc:
+                # User is created; mail failure should not undo registration —
+                # but surface it so UI/ops know SMTP/config failed.
+                email_error = str(exc.detail)
+                logger.warning(
+                    "verify_email_failed_after_create user_id=%s email=%s detail=%s",
+                    user_id,
+                    payload.email,
+                    email_error,
+                )
+        message = (
+            "Account created. Check your email to verify your Asrax account "
+            "before signing in."
+            if email_sent
+            else (
+                "Account created, but we could not send the verification email. "
+                "Use Resend on the next screen or contact support."
+            )
+        )
         return {
             "status": "created",
             "email": payload.email,
             "id": user_id,
             "pending": ["verify_email"],
-            "message": (
-                "Account created. Check your email to verify your Asrax account "
-                "before signing in."
-            ),
+            "email_sent": email_sent,
+            "email_error": email_error,
+            "message": message,
         }
 
-    async def authenticate(self, username: str, password: str) -> dict[str, Any]:
+    async def authenticate(
+        self, username: str, password: str, platform: str | None = None
+    ) -> dict[str, Any]:
         try:
             return await self._request_token(
-                {
-                    "grant_type": "password",
-                    "client_id": self.settings.identity_client_id,
-                    "client_secret": self.settings.identity_client_secret,
-                    "username": username,
-                    "password": password,
-                    "scope": _OIDC_USER_SCOPES,
-                }
+                self._token_form(
+                    grant_type="password",
+                    platform=platform,
+                    username=username,
+                    password=password,
+                )
             )
         except HTTPException as exc:
             detail = str(exc.detail).lower()
@@ -364,30 +660,32 @@ class KeycloakIdentityProvider(IIdentityProvider):
             detail="OTP login route is scaffolded but provider flow is not implemented yet.",
         )
 
-    async def refresh_token(self, refresh_token: str) -> dict[str, Any]:
+    async def refresh_token(
+        self, refresh_token: str, client_id: str | None = None
+    ) -> dict[str, Any]:
         return await self._request_token(
-            {
-                "grant_type": "refresh_token",
-                "client_id": self.settings.identity_client_id,
-                "client_secret": self.settings.identity_client_secret,
-                "refresh_token": refresh_token,
-                "scope": _OIDC_USER_SCOPES,
-            }
+            self._token_form(
+                grant_type="refresh_token",
+                client_id=client_id,
+                refresh_token=refresh_token,
+            )
         )
 
-    async def revoke_token(self, refresh_token: str) -> None:
+    async def revoke_token(
+        self, refresh_token: str, client_id: str | None = None
+    ) -> None:
+        oauth_client_id, oauth_secret = self._resolve_oauth_client(client_id=client_id)
         logout_url = f"{self._openid_base}/logout"
+        payload: dict[str, str] = {
+            "client_id": oauth_client_id,
+            "refresh_token": refresh_token,
+        }
+        if oauth_secret:
+            payload["client_secret"] = oauth_secret
         async with httpx.AsyncClient(
             timeout=self._session_timeout, verify=self.settings.verify_ssl
         ) as client:
-            response = await client.post(
-                logout_url,
-                data={
-                    "client_id": self.settings.identity_client_id,
-                    "client_secret": self.settings.identity_client_secret,
-                    "refresh_token": refresh_token,
-                },
-            )
+            response = await client.post(logout_url, data=payload)
         if response.status_code >= 400:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -431,19 +729,30 @@ class KeycloakIdentityProvider(IIdentityProvider):
             )
         profile = response.json()
         names = {attr.get("name") for attr in profile.get("attributes", [])}
-        if "settings" not in names:
-            profile.setdefault("attributes", []).append(
-                {
-                    "name": "settings",
-                    "displayName": "User Settings",
-                    "multivalued": False,
-                    "group": "user-metadata",
-                    "permissions": {
-                        "view": ["admin", "user"],
-                        "edit": ["admin", "user"],
-                    },
-                }
-            )
+        updated = False
+        for attr_name, display in [
+            ("settings", "User Settings"),
+            ("account_status", "Account Status"),
+            ("deletion_requested_at", "Deletion Requested At"),
+            ("deletion_feedback", "Deletion Feedback"),
+            ("acquisition_source", "Acquisition Source"),
+            ("acquisition_source_detail", "Acquisition Source Detail"),
+        ]:
+            if attr_name not in names:
+                profile.setdefault("attributes", []).append(
+                    {
+                        "name": attr_name,
+                        "displayName": display,
+                        "multivalued": False,
+                        "group": "user-metadata",
+                        "permissions": {
+                            "view": ["admin", "user"],
+                            "edit": ["admin", "user"],
+                        },
+                    }
+                )
+                updated = True
+        if updated:
             async with httpx.AsyncClient(
                 timeout=self._session_timeout, verify=self.settings.verify_ssl
             ) as client:
@@ -455,7 +764,7 @@ class KeycloakIdentityProvider(IIdentityProvider):
             if put_response.status_code >= 400:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail=f"Failed to register settings user profile attribute: {put_response.text}",
+                    detail=f"Failed to register user profile attributes: {put_response.text}",
                 )
         self._settings_profile_ready = True
 
@@ -509,7 +818,7 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 detail=f"Update settings failed: {put_response.text}",
             )
         saved = await self.get_user_settings(user_id)
-        if not saved:
+        if not saved and settings:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=(
@@ -519,6 +828,165 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 ),
             )
         return {"sub": user_id, "settings": saved}
+
+    async def _load_admin_user(self, user_id: str) -> dict[str, Any]:
+        admin_token = await self._get_admin_access_token()
+        user_url = f"{self._admin_users_url}/{user_id}"
+        async with httpx.AsyncClient(
+            timeout=self._session_timeout, verify=self.settings.verify_ssl
+        ) as client:
+            response = await client.get(
+                user_url,
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"User not found: {user_id}",
+            )
+        return response.json()
+
+    async def set_user_attributes(
+        self, user_id: str, attributes: dict[str, Any]
+    ) -> None:
+        """Merge string attributes onto the Keycloak user (values stored as lists)."""
+        await self._ensure_settings_profile_attribute()
+        admin_token = await self._get_admin_access_token()
+        user_url = f"{self._admin_users_url}/{user_id}"
+        async with httpx.AsyncClient(
+            timeout=self._session_timeout, verify=self.settings.verify_ssl
+        ) as client:
+            get_response = await client.get(
+                user_url, headers={"Authorization": f"Bearer {admin_token}"}
+            )
+            if get_response.status_code >= 400:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"User not found: {user_id}",
+                )
+            user = get_response.json()
+            attrs = dict(user.get("attributes") or {})
+            for key, value in attributes.items():
+                if value is None:
+                    attrs.pop(key, None)
+                elif isinstance(value, list):
+                    attrs[key] = [str(v) for v in value]
+                else:
+                    attrs[key] = [str(value)]
+            user["attributes"] = attrs
+            put_response = await client.put(
+                user_url,
+                json=user,
+                headers={"Authorization": f"Bearer {admin_token}"},
+            )
+        if put_response.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Update attributes failed: {put_response.text}",
+            )
+
+    async def is_user_deletion_pending(self, user_id: str) -> bool:
+        user = await self._load_admin_user(user_id)
+        return self._attr_first(user, "account_status") == "pending_deletion"
+
+    async def restore_user_account(self, user_id: str) -> bool:
+        if not await self.is_user_deletion_pending(user_id):
+            return False
+        await self.set_user_attributes(
+            user_id,
+            {
+                "account_status": "active",
+                "deletion_requested_at": None,
+                "deletion_feedback": None,
+            },
+        )
+        return True
+
+    async def get_acquisition(self, user_id: str) -> dict[str, str | None]:
+        await self._ensure_settings_profile_attribute()
+        user = await self._load_admin_user(user_id)
+        return {
+            "acquisition_source": self._attr_first(user, ATTR_ACQUISITION_SOURCE),
+            "acquisition_source_detail": self._attr_first(
+                user, ATTR_ACQUISITION_SOURCE_DETAIL
+            ),
+            "referral_code": self._attr_first(user, ATTR_REFERRAL_CODE),
+            "email": user.get("email"),
+        }
+
+    async def set_acquisition_once(
+        self,
+        user_id: str,
+        *,
+        acquisition_source: str,
+        acquisition_source_detail: str | None = None,
+        platform: str | None = None,
+    ) -> dict[str, str | None]:
+        """Set acquisition channel once; reject if already set. Fires marketing webhook."""
+        await self._ensure_settings_profile_attribute()
+        current = await self.get_acquisition(user_id)
+        if current.get("acquisition_source"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="acquisition_source is already set",
+            )
+        attrs: dict[str, Any] = {ATTR_ACQUISITION_SOURCE: acquisition_source}
+        if acquisition_source_detail:
+            attrs[ATTR_ACQUISITION_SOURCE_DETAIL] = acquisition_source_detail
+        else:
+            attrs[ATTR_ACQUISITION_SOURCE_DETAIL] = None
+        await self.set_user_attributes(user_id, attrs)
+        saved = await self.get_acquisition(user_id)
+        await self._emit_acquisition_webhook(
+            user_id=user_id,
+            email=saved.get("email"),
+            acquisition_source=acquisition_source,
+            acquisition_source_detail=acquisition_source_detail,
+            platform=platform,
+            referral_code=saved.get("referral_code"),
+        )
+        return saved
+
+    async def _emit_acquisition_webhook(
+        self,
+        *,
+        user_id: str,
+        email: str | None,
+        acquisition_source: str,
+        acquisition_source_detail: str | None,
+        platform: str | None,
+        referral_code: str | None,
+    ) -> None:
+        url = (self.settings.acquisition_webhook_url or "").strip()
+        if not url:
+            logger.info(
+                "acquisition_webhook_skipped user_id=%s (ACQUISITION_WEBHOOK_URL empty)",
+                user_id,
+            )
+            return
+        payload = {
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "user_id": user_id,
+            "email": email or "",
+            "acquisition_source": acquisition_source,
+            "acquisition_source_detail": acquisition_source_detail or "",
+            "platform": platform or "",
+            "referral_code": referral_code or "",
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._session_timeout, verify=self.settings.verify_ssl
+            ) as client:
+                response = await client.post(url, json=payload)
+            if response.status_code >= 400:
+                logger.warning(
+                    "acquisition_webhook_failed user_id=%s status=%s body=%s",
+                    user_id,
+                    response.status_code,
+                    response.text[:300],
+                )
+        except Exception:
+            logger.exception("acquisition_webhook_error user_id=%s", user_id)
 
     async def issue_service_token(self, audience: str | None = None) -> dict[str, Any]:
         data = {
@@ -539,17 +1007,30 @@ class KeycloakIdentityProvider(IIdentityProvider):
 
     def _cleanup_expired_states(self) -> None:
         now = time.time()
-        expired_keys = [k for k, (_, exp) in self._google_states.items() if exp <= now]
+        expired_keys = [
+            k for k, entry in self._google_states.items() if entry.get("expires_at", 0) <= now
+        ]
         for key in expired_keys:
             self._google_states.pop(key, None)
 
-    async def build_google_auth_url(self, redirect_uri: str) -> dict[str, Any]:
+    async def build_google_auth_url(
+        self,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
         self._validate_redirect_uri(redirect_uri)
         self._cleanup_expired_states()
         state = secrets.token_urlsafe(32)
         nonce = secrets.token_urlsafe(32)
         expires_at = time.time() + self.settings.google_state_ttl_seconds
-        self._google_states[state] = (nonce, expires_at)
+        self._google_states[state] = {
+            "nonce": nonce,
+            "expires_at": expires_at,
+            "referral_code": normalize_referral_code(referral_code),
+            "device_id": normalize_optional_str(device_id),
+        }
         query = {
             "client_id": self.settings.web_client_id,
             "redirect_uri": redirect_uri,
@@ -566,7 +1047,13 @@ class KeycloakIdentityProvider(IIdentityProvider):
         }
 
     async def authenticate_google(
-        self, code: str, state: str, redirect_uri: str
+        self,
+        code: str,
+        state: str,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
     ) -> dict[str, Any]:
         self._validate_redirect_uri(redirect_uri)
         self._cleanup_expired_states()
@@ -576,29 +1063,176 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid or expired Google auth state",
             )
+        # Web OAuth via Keycloak broker — capture referral from state when present.
+        stored_code = state_entry.get("referral_code") or normalize_referral_code(
+            referral_code
+        )
+        stored_device = state_entry.get("device_id") or normalize_optional_str(
+            device_id
+        )
         token_data = {
             "grant_type": "authorization_code",
             "client_id": self.settings.web_client_id,
             "code": code,
             "redirect_uri": redirect_uri,
         }
-        return await self._request_token(token_data)
-
-    async def authenticate_google_token(self, id_token: str) -> dict[str, Any]:
+        tokens = await self._request_token(token_data)
+        try:
+            await self._maybe_capture_broker_google_signup(
+                tokens,
+                referral_code=stored_code,
+                device_id=stored_device,
+            )
+        except Exception:
+            logger.exception("failed_broker_google_signup_capture")
+        return tokens
+    async def authenticate_google_token(
+        self,
+        id_token: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
         # Keycloak 26.3 cannot exchange Google id_tokens directly (Standard TE V2
         # rejects JWT; legacy external exchange fails for Google id_tokens). Validate
         # the Google token here, provision/link the user, then issue realm tokens via
         # direct impersonation (legacy token exchange without subject_token).
         claims = self._validate_google_id_token(id_token)
-        user_id = await self._ensure_google_user(claims)
+        code = normalize_referral_code(referral_code)
+        device = normalize_optional_str(device_id)
+        user_id, created_new = await self._ensure_google_user(
+            claims, referral_code=code, device_id=device
+        )
+        email = str(claims["email"])
+        if created_new:
+            await self._emit_user_registered(
+                user_id=user_id,
+                email=email,
+                referral_code=code,
+                device_id=device,
+            )
+            # Google id_token path requires verified email at mint time.
+            await self._emit_email_verified_once(
+                user_id=user_id,
+                email=email,
+                referral_code=code,
+                device_id=device,
+            )
         return await self._issue_tokens_for_user(user_id)
 
+    async def authenticate_apple_token(
+        self,
+        id_token: str,
+        *,
+        given_name: str | None = None,
+        family_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Validate a native iOS Apple credential and issue Keycloak tokens."""
+        try:
+            key = self._apple_jwk_client.get_signing_key_from_jwt(id_token).key
+            claims = jwt.decode(
+                id_token,
+                key,
+                algorithms=["RS256"],
+                audience=self.settings.apple_client_id,
+                issuer=_APPLE_ISSUER,
+                options={"require": ["exp", "iat", "sub", "iss", "aud"]},
+            )
+        except PyJWKClientConnectionError as exc:
+            logger.warning("apple_jwks_unavailable: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Apple signing keys are unavailable",
+            ) from exc
+        except InvalidTokenError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Apple identity token",
+            ) from exc
+
+        subject = str(claims["sub"])
+        email = claims.get("email")
+        if (
+            not subject
+            or not isinstance(email, str)
+            or not email
+            or claims.get("email_verified") not in (True, "true")
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Apple account email is missing or not verified",
+            )
+
+        username = f"apple_{subject}"
+        admin_token = await self._get_admin_access_token()
+        headers = self._admin_headers(admin_token)
+        async with httpx.AsyncClient(
+            timeout=self._session_timeout, verify=self.settings.verify_ssl
+        ) as client:
+            response = await client.get(
+                self._admin_users_url,
+                params={"username": username, "exact": "true"},
+                headers=headers,
+            )
+            if response.status_code >= 400:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Unable to look up Apple account",
+                )
+            users = response.json()
+            user = next((u for u in users if u.get("username") == username), None)
+            if user is None:
+                # A matching email alone cannot prove ownership of an existing AM account.
+                existing = await self._find_user_by_email(email, admin_token)
+                if existing is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="An account with this email already exists. Use its existing sign-in method.",
+                    )
+                created = await client.post(
+                    self._admin_users_url,
+                    json={
+                        "username": username,
+                        "email": email,
+                        "firstName": (given_name or "").strip() or email,
+                        "lastName": (family_name or "").strip(),
+                        "emailVerified": True,
+                        "enabled": True,
+                    },
+                    headers=headers,
+                )
+                if created.status_code != 201:
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Unable to create Apple account",
+                    )
+                response = await client.get(
+                    self._admin_users_url,
+                    params={"username": username, "exact": "true"},
+                    headers=headers,
+                )
+                if response.status_code >= 400:
+                    raise HTTPException(status_code=503, detail="Unable to load Apple account")
+                user = next((u for u in response.json() if u.get("username") == username), None)
+                if user is None:
+                    raise HTTPException(status_code=503, detail="Unable to load Apple account")
+                await self._emit_user_registered(
+                    user_id=user["id"],
+                    email=email,
+                    referral_code=None,
+                    device_id=None,
+                )
+                await self._emit_email_verified_once(user_id=user["id"], email=email)
+
+        return await self._issue_tokens_for_user(user["id"])
     # ── Admin / email helpers ───────────────────────────────────────────────
 
     def _admin_headers(self, admin_token: str) -> dict[str, str]:
         return {**self._http_headers, "Authorization": f"Bearer {admin_token}"}
 
-    def _normalize_user(self, user: dict[str, Any], roles: list[str] | None = None) -> dict[str, Any]:
+    def _normalize_user(
+        self, user: dict[str, Any], roles: list[str] | None = None
+    ) -> dict[str, Any]:
         return {
             "id": user.get("id", ""),
             "email": user.get("email"),
@@ -722,17 +1356,36 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="User created but id could not be resolved",
             )
+        verify_sent = False
+        reset_sent = False
         if send_verify_email:
             try:
                 await self.send_verify_email(user_id)
-            except HTTPException:
-                pass
+                verify_sent = True
+            except HTTPException as exc:
+                logger.warning(
+                    "admin_create verify_email failed user_id=%s detail=%s",
+                    user_id,
+                    exc.detail,
+                )
         if temporary_password or not password:
             try:
                 await self.send_password_reset_email(email)
-            except HTTPException:
-                pass
-        return await self.get_user(user_id)
+                reset_sent = True
+            except HTTPException as exc:
+                logger.warning(
+                    "admin_create password_reset_email failed email=%s detail=%s",
+                    email,
+                    exc.detail,
+                )
+        user = await self.get_user(user_id)
+        user["email_sent"] = {
+            "verify_email": verify_sent if send_verify_email else None,
+            "password_reset": (
+                reset_sent if (temporary_password or not password) else None
+            ),
+        }
+        return user
 
     async def update_user(
         self,
@@ -833,10 +1486,14 @@ class KeycloakIdentityProvider(IIdentityProvider):
             )
         return [r.get("name") for r in (response.json() or []) if r.get("name")]
 
-    async def set_user_realm_roles(self, user_id: str, role_names: list[str]) -> list[str]:
+    async def set_user_realm_roles(
+        self, user_id: str, role_names: list[str]
+    ) -> list[str]:
         current = await self.get_user_realm_roles(user_id)
         # Preserve non-human / system roles we do not manage via this API surface
-        preserve = [r for r in current if r == "service" or r.startswith("default-roles-")]
+        preserve = [
+            r for r in current if r == "service" or r.startswith("default-roles-")
+        ]
         desired = list(dict.fromkeys([*preserve, *role_names]))
         to_add = [r for r in desired if r not in current]
         to_remove = [r for r in current if r not in desired]
@@ -847,7 +1504,9 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 await self.remove_user_realm_role(user_id, name)
         return await self.get_user_realm_roles(user_id)
 
-    async def add_user_realm_roles(self, user_id: str, role_names: list[str]) -> list[str]:
+    async def add_user_realm_roles(
+        self, user_id: str, role_names: list[str]
+    ) -> list[str]:
         if not role_names:
             return await self.get_user_realm_roles(user_id)
         admin_token = await self._get_admin_access_token()
@@ -944,6 +1603,13 @@ class KeycloakIdentityProvider(IIdentityProvider):
             user_id, remove={"VERIFY_EMAIL", "UPDATE_PASSWORD"}
         )
         await self._clear_auth_mail_attrs(user_id, purpose="verify_email")
+        email, referral_code, device_id = await self._signup_attrs_for_user(user_id)
+        await self._emit_email_verified_once(
+            user_id=user_id,
+            email=email,
+            referral_code=referral_code,
+            device_id=device_id,
+        )
         # Issue session tokens so the branded verify link can auto-login the UI.
         tokens = await self._issue_tokens_for_user(user_id)
         return {
@@ -1071,7 +1737,9 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 )
         self._auth_mail_profile_ready = True
 
-    async def _get_raw_user(self, user_id: str, admin_token: str | None = None) -> dict[str, Any]:
+    async def _get_raw_user(
+        self, user_id: str, admin_token: str | None = None
+    ) -> dict[str, Any]:
         token = admin_token or await self._get_admin_access_token()
         async with httpx.AsyncClient(
             timeout=self._session_timeout, verify=self.settings.verify_ssl
@@ -1314,14 +1982,24 @@ class KeycloakIdentityProvider(IIdentityProvider):
             },
         )
 
-        base = self.settings.auth_ui_base_url.rstrip("/")
+        base = (self.settings.auth_ui_base_url or "").strip().rstrip("/")
+        if not base:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="AUTH_UI_BASE_URL is not configured (set via Vault)",
+            )
         # Prefer short ?c= links; HTML never displays the raw URL (button-only).
+        # app_home / action hosts come only from Vault AUTH_UI_BASE_URL at runtime.
         if purpose == "verify_email":
             action_url = f"{base}/verify-email?c={short_code}"
-            subject, html, plain = build_welcome_verify_email(action_url=action_url)
+            subject, html, plain = build_welcome_verify_email(
+                action_url=action_url, app_home=base
+            )
         else:
             action_url = f"{base}/reset-password?c={short_code}"
-            subject, html, plain = build_reset_password(action_url=action_url)
+            subject, html, plain = build_reset_password(
+                action_url=action_url, app_home=base
+            )
 
         try:
             send_auth_email(
@@ -1355,6 +2033,21 @@ class KeycloakIdentityProvider(IIdentityProvider):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Logout user sessions failed: {response.text}",
+            )
+
+    async def logout_keycloak_session(self, keycloak_session_id: str) -> None:
+        admin_token = await self._get_admin_access_token()
+        async with httpx.AsyncClient(
+            timeout=self._session_timeout, verify=self.settings.verify_ssl
+        ) as client:
+            response = await client.delete(
+                f"{self._admin_sessions_url}/{keycloak_session_id}",
+                headers=self._admin_headers(admin_token),
+            )
+        if response.status_code >= 400:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Logout session failed: {response.text}",
             )
 
 

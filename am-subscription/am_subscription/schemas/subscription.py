@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Any
 from uuid import UUID
 
 from am_platform_common import BaseDTO
+from am_subscription.models.db import SubscriptionState
 
 
 class PlanEntitlementsDTO(BaseDTO):
@@ -19,6 +19,7 @@ class PlanLimitsDTO(BaseDTO):
     portfolios: int = 0
     ai_portfolio_summaries: int = 0
     api_calls: int = 0
+    ai_chat_tokens: int = 0
 
 
 class PlanDTO(BaseDTO):
@@ -45,10 +46,15 @@ class SubscriptionDTO(BaseDTO):
     tenant_id: str | None
     plan_code: str
     plan_name: str
-    state: str
+    state: SubscriptionState
     billing_interval: str
     current_period_start: datetime | None
     current_period_end: datetime | None
+    is_paid: bool = False
+    grant_source: str | None = None
+    trial_pro_expires_at: datetime | None = None
+    referral_pro_expires_at: datetime | None = None
+    trial_starts_at: datetime | None = None
     limits: PlanLimitsDTO
     entitlements: PlanEntitlementsDTO
     usage: list[UsageSnapshotDTO]

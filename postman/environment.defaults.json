@@ -17,6 +17,10 @@
     "notification_client_secret",
     "test_email",
     "test_password",
+    "login_platform",
+    "oauth_client_id",
+    "verify_email_code",
+    "password_reset_code",
     "google_redirect_uri",
     "google_auth_code",
     "google_state",
@@ -32,7 +36,18 @@
     "notification_id",
     "last_request_name",
     "last_request_url",
-    "last_response_status"
+    "last_response_status",
+    "device_link_id",
+    "code_verifier",
+    "code_challenge",
+    "confirmation_code",
+    "am_session",
+    "step_up_token",
+    "login_session_id",
+    "security_event_id",
+    "machine_trust_key",
+    "web_otp_code",
+    "otp_session_id"
   ],
   "profiles": {
     "local": {
@@ -58,7 +73,12 @@
         "notification_base_url": "https://am-dev.asrax.in/notifications",
         "base_url": "https://am-dev.asrax.in/identity",
         "keycloak_url": "https://auth.munish.org/auth",
-        "google_redirect_uri": "https://am-dev.asrax.in/callback"
+        "keycloak_realm": "am-dev-realm",
+        "google_redirect_uri": "https://am-dev.asrax.in/callback",
+        "identity_client_secret": "",
+        "portfolio_client_secret": "",
+        "gateway_client_secret": "",
+        "notification_client_secret": ""
       }
     },
     "preprod": {
@@ -66,12 +86,12 @@
       "name": "AM Platform — Preprod",
       "values": {
         "platform_env": "preprod",
-        "identity_base_url": "https://am.asrax.in/identity",
-        "subscription_base_url": "https://am.asrax.in/subscriptions",
-        "notification_base_url": "https://am.asrax.in/notifications",
-        "base_url": "https://am.asrax.in/identity",
+        "identity_base_url": "https://am-preprod.asrax.in/identity",
+        "subscription_base_url": "https://am-preprod.asrax.in/subscriptions",
+        "notification_base_url": "https://am-preprod.asrax.in/notifications",
+        "base_url": "https://am-preprod.asrax.in/identity",
         "keycloak_url": "https://auth.munish.org/auth",
-        "google_redirect_uri": "https://am.asrax.in/callback"
+        "google_redirect_uri": "https://am-preprod.asrax.in/callback"
       }
     },
     "prod": {
@@ -100,6 +120,10 @@
     "notification_client_secret": "",
     "test_email": "test.user@example.com",
     "test_password": "TestPass123!",
+    "login_platform": "web",
+    "oauth_client_id": "am-web-client",
+    "verify_email_code": "",
+    "password_reset_code": "",
     "google_auth_code": "",
     "google_state": "",
     "google_auth_url": "",
@@ -114,7 +138,18 @@
     "notification_id": "",
     "last_request_name": "",
     "last_request_url": "",
-    "last_response_status": ""
+    "last_response_status": "",
+    "device_link_id": "",
+    "code_verifier": "",
+    "code_challenge": "",
+    "confirmation_code": "",
+    "am_session": "",
+    "step_up_token": "",
+    "login_session_id": "",
+    "security_event_id": "",
+    "machine_trust_key": "postman-test-machine-trust-key",
+    "web_otp_code": "",
+    "otp_session_id": ""
   },
   "secret_keys": [
     "identity_client_secret",

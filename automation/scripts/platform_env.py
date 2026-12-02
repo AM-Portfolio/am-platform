@@ -1,4 +1,5 @@
 """Shared paths and env loading for am-platform dev scripts."""
+
 from __future__ import annotations
 
 import os
@@ -27,6 +28,12 @@ NOTIFICATION_LIB_PATHS = [
     PLATFORM_ROOT / "am-notification",
 ]
 
+USER_PLATFORM_LIB_PATHS = [
+    PLATFORM_ROOT / "libraries" / "am-platform-common",
+    PLATFORM_ROOT / "libraries" / "am-platform-security",
+    PLATFORM_ROOT / "am-user-platform",
+]
+
 
 def notification_env() -> dict[str, str]:
     env = os.environ.copy()
@@ -35,11 +42,15 @@ def notification_env() -> dict[str, str]:
     env["APP_NAME"] = "am-notification"
     env["APP_PORT"] = "8111"
     mongo_uri = env.get("AM_NOTIFICATION_MONGO_URI", "")
-    if (not mongo_uri or mongo_uri.startswith("<")) and not env.get("AM_NOTIFICATION_MONGO_HOST"):
+    if (not mongo_uri or mongo_uri.startswith("<")) and not env.get(
+        "AM_NOTIFICATION_MONGO_HOST"
+    ):
         env["AM_NOTIFICATION_MONGO_HOST"] = "mongodb.asrax.in"
         env.setdefault("AM_NOTIFICATION_MONGO_PORT", "8888")
     kafka_bootstrap = env.get("KAFKA_BOOTSTRAP_SERVERS", "")
-    if ".svc.cluster.local" in kafka_bootstrap and not env.get("AM_NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS"):
+    if ".svc.cluster.local" in kafka_bootstrap and not env.get(
+        "AM_NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS"
+    ):
         env["AM_NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS"] = "kafka.asrax.in:8890"
     return env
 
@@ -110,4 +121,17 @@ def subscription_env() -> dict[str, str]:
     if ".svc.cluster.local" in pg_host and not env.get("AM_SUBSCRIPTION_POSTGRES_HOST"):
         env["AM_SUBSCRIPTION_POSTGRES_HOST"] = "postgres.asrax.in"
         env.setdefault("AM_SUBSCRIPTION_POSTGRES_PORT", "8891")
+    return env
+
+
+def user_platform_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env.update(load_env_files())
+    env["PYTHONPATH"] = os.pathsep.join(str(p) for p in USER_PLATFORM_LIB_PATHS)
+    env["APP_NAME"] = "am-user-platform"
+    env["APP_PORT"] = "8115"
+    pg_host = env.get("POSTGRES_HOST", "")
+    if ".svc.cluster.local" in pg_host and not env.get("AM_USER_PLATFORM_POSTGRES_HOST"):
+        env["AM_USER_PLATFORM_POSTGRES_HOST"] = "postgres.asrax.in"
+        env.setdefault("AM_USER_PLATFORM_POSTGRES_PORT", "8891")
     return env

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run am-platform services together; one crash does not stop the others."""
+
 from __future__ import annotations
 
 import os
@@ -11,7 +12,13 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from platform_env import PLATFORM_ROOT, identity_env, notification_env, subscription_env
+from platform_env import (
+    PLATFORM_ROOT,
+    identity_env,
+    notification_env,
+    subscription_env,
+    user_platform_env,
+)
 from uvicorn_runner import build_uvicorn_args
 
 
@@ -25,9 +32,30 @@ class ServiceSpec:
 
 
 SERVICES: tuple[ServiceSpec, ...] = (
-    ServiceSpec("identity", "am_identity.main:app", "am-identity", identity_env, "8113"),
-    ServiceSpec("subscription", "am_subscription.main:app", "am-subscription", subscription_env, "8110"),
-    ServiceSpec("notification", "am_notification.main:app", "am-notification", notification_env, "8111"),
+    ServiceSpec(
+        "identity", "am_identity.main:app", "am-identity", identity_env, "8113"
+    ),
+    ServiceSpec(
+        "subscription",
+        "am_subscription.main:app",
+        "am-subscription",
+        subscription_env,
+        "8110",
+    ),
+    ServiceSpec(
+        "notification",
+        "am_notification.main:app",
+        "am-notification",
+        notification_env,
+        "8111",
+    ),
+    ServiceSpec(
+        "user-platform",
+        "am_user_platform.main:app",
+        "am-user-platform",
+        user_platform_env,
+        "8115",
+    ),
 )
 
 
@@ -156,7 +184,7 @@ def run_platform(*, reload: bool) -> int:
     labels = ", ".join(f"{spec.name}:{spec.port}" for spec in specs)
     print(f"Platform dev - {labels}")
     if parse_service_filter() is None:
-        print("Tip: set PLATFORM_DEV_SERVICES=identity,subscription to run a subset.\n")
+        print("Tip: set PLATFORM_DEV_SERVICES=identity,subscription,user-platform to run a subset.\n")
     return PlatformSupervisor(specs, reload=reload).run()
 
 

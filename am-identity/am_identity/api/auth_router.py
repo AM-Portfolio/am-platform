@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, Request, status
 from am_identity.deps import get_identity_provider
 from am_identity.email.rate_limit import enforce_rate_limit
 from am_identity.providers.interface import IIdentityProvider
+from am_identity.services.login_recording import record_token_login
 from am_identity.schemas.auth import (
+    AppleTokenRequest,
     ChangePasswordRequest,
     GoogleAuthURLRequest,
     GoogleAuthURLResponse,
@@ -38,9 +40,14 @@ async def register_user(
 @router.post("/login", response_model=TokenResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    return await provider.authenticate(payload.username, payload.password)
+    tokens = await provider.authenticate(
+        payload.username, payload.password, platform=payload.platform
+    )
+    record_token_login(request, tokens, platform=payload.platform)
+    return tokens
 
 
 @router.post("/login/otp")
@@ -56,23 +63,59 @@ async def google_auth_url(
     payload: GoogleAuthURLRequest,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    return await provider.build_google_auth_url(payload.redirect_uri)
+    return await provider.build_google_auth_url(
+        payload.redirect_uri,
+        referral_code=payload.referral_code,
+        device_id=payload.device_id,
+    )
 
 
 @router.post("/google/callback", response_model=TokenResponse)
 async def google_callback(
     payload: GoogleCallbackRequest,
+    request: Request,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    return await provider.authenticate_google(payload.code, payload.state, payload.redirect_uri)
+    tokens = await provider.authenticate_google(
+        payload.code,
+        payload.state,
+        payload.redirect_uri,
+        referral_code=payload.referral_code,
+        device_id=payload.device_id,
+    )
+    record_token_login(request, tokens, platform="web")
+    return tokens
 
 
 @router.post("/google/token", response_model=TokenResponse)
 async def google_token(
     payload: GoogleTokenRequest,
+    request: Request,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    return await provider.authenticate_google_token(payload.id_token)
+    tokens = await provider.authenticate_google_token(
+        payload.id_token,
+        referral_code=payload.referral_code,
+        device_id=payload.device_id,
+    )
+    record_token_login(request, tokens, platform="web")
+    return tokens
+
+
+@router.post("/apple/token", response_model=TokenResponse)
+async def apple_token(
+    payload: AppleTokenRequest,
+    request: Request,
+    provider: IIdentityProvider = Depends(get_identity_provider),
+):
+    enforce_rate_limit(request, name="apple_token", limit=20)
+    tokens = await provider.authenticate_apple_token(
+        payload.id_token,
+        given_name=payload.given_name,
+        family_name=payload.family_name,
+    )
+    record_token_login(request, tokens, platform="ios")
+    return tokens
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -80,7 +123,7 @@ async def refresh(
     payload: RefreshRequest,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    return await provider.refresh_token(payload.refresh_token)
+    return await provider.refresh_token(payload.refresh_token, payload.client_id)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -88,7 +131,7 @@ async def logout(
     payload: LogoutRequest,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    await provider.revoke_token(payload.refresh_token)
+    await provider.revoke_token(payload.refresh_token, payload.client_id)
 
 
 @router.post("/password-reset", status_code=status.HTTP_202_ACCEPTED)

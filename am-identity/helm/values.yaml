@@ -11,9 +11,13 @@ global:
     role: "am-backend-role"
     authPath: "auth/kubernetes"
     serviceAccountName: "am-backend-sa"
+    # Contabo/Kind VPS uses Vault Agent inject (no Secrets Store CSI CRD).
+    csi:
+      enabled: false
 
 image:
-  repository: am-identity
+  # Contabo publish: <git-repo>/<image_name>
+  repository: am-platform/am-identity
 
 replicaCount: 1
 language: python
@@ -55,17 +59,11 @@ resources:
     cpu: 100m
     memory: 256Mi
 
+# Host list is environment-specific — see values.preprod.yaml / values.prod.yaml
 ingress:
   enabled: true
   className: "traefik"
   annotations:
     kubernetes.io/ingress.class: "traefik"
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: >-
-      am-apps-preprod-global-cors@kubernetescrd,
-      am-apps-preprod-strip-prefix-apps@kubernetescrd
-  hosts:
-    - host: am.asrax.in
-      paths:
-        - path: /identity
-          pathType: Prefix
+  hosts: []

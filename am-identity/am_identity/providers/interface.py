@@ -12,7 +12,9 @@ class IIdentityProvider(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def authenticate(self, username: str, password: str) -> dict[str, Any]:
+    async def authenticate(
+        self, username: str, password: str, platform: str | None = None
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     @abstractmethod
@@ -20,11 +22,15 @@ class IIdentityProvider(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def refresh_token(self, refresh_token: str) -> dict[str, Any]:
+    async def refresh_token(
+        self, refresh_token: str, client_id: str | None = None
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     @abstractmethod
-    async def revoke_token(self, refresh_token: str) -> None:
+    async def revoke_token(
+        self, refresh_token: str, client_id: str | None = None
+    ) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -36,7 +42,9 @@ class IIdentityProvider(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def update_user_settings(self, user_id: str, settings: dict[str, Any]) -> dict[str, Any]:
+    async def update_user_settings(
+        self, user_id: str, settings: dict[str, Any]
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     @abstractmethod
@@ -44,15 +52,45 @@ class IIdentityProvider(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def build_google_auth_url(self, redirect_uri: str) -> dict[str, Any]:
+    async def build_google_auth_url(
+        self,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     @abstractmethod
-    async def authenticate_google(self, code: str, state: str, redirect_uri: str) -> dict[str, Any]:
+    async def authenticate_google(
+        self,
+        code: str,
+        state: str,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     @abstractmethod
-    async def authenticate_google_token(self, id_token: str) -> dict[str, Any]:
+    async def authenticate_google_token(
+        self,
+        id_token: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def authenticate_apple_token(
+        self,
+        id_token: str,
+        *,
+        given_name: str | None = None,
+        family_name: str | None = None,
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     # ── Admin / email helpers ───────────────────────────────────────────────
@@ -111,11 +149,15 @@ class IIdentityProvider(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def set_user_realm_roles(self, user_id: str, role_names: list[str]) -> list[str]:
+    async def set_user_realm_roles(
+        self, user_id: str, role_names: list[str]
+    ) -> list[str]:
         raise NotImplementedError
 
     @abstractmethod
-    async def add_user_realm_roles(self, user_id: str, role_names: list[str]) -> list[str]:
+    async def add_user_realm_roles(
+        self, user_id: str, role_names: list[str]
+    ) -> list[str]:
         raise NotImplementedError
 
     @abstractmethod
@@ -165,4 +207,8 @@ class IIdentityProvider(ABC):
 
     @abstractmethod
     async def logout_user_sessions(self, user_id: str) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def logout_keycloak_session(self, keycloak_session_id: str) -> None:
         raise NotImplementedError

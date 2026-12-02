@@ -38,7 +38,9 @@ class LagoProvider(ISubscriptionProvider, IMeteringProvider):
         url = f"{self._base_url}{path}"
         logger.debug("Lago request", extra={"method": method, "path": path})
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.request(method, url, headers=self._headers, json=json)
+            response = await client.request(
+                method, url, headers=self._headers, json=json
+            )
         if response.status_code not in expected:
             body_preview = response.text[:500] if response.text else ""
             logger.error(
@@ -68,6 +70,13 @@ class LagoProvider(ISubscriptionProvider, IMeteringProvider):
         external_customer_id: str,
         email: str | None = None,
     ) -> dict[str, Any]:
+        """Create or update Lago customer; set email when provided (ops monitoring).
+
+        Lago customer create/update is the same POST upsert endpoint.
+        """
+        cleaned = (email or "").strip() or None
+        display_name = cleaned or external_customer_id
+
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(
                 f"{self._base_url}/api/v1/customers/{external_customer_id}",
@@ -75,12 +84,40 @@ class LagoProvider(ISubscriptionProvider, IMeteringProvider):
             )
         if response.status_code == 200:
             payload = response.json()
-            return payload.get("customer", payload)
+            customer = payload.get("customer", payload)
+            if cleaned and self._customer_needs_email_update(customer, cleaned):
+                return await self._upsert_customer(
+                    external_customer_id,
+                    email=cleaned,
+                    name=display_name,
+                )
+            return customer
 
+        return await self._upsert_customer(
+            external_customer_id,
+            email=cleaned,
+            name=display_name,
+        )
+
+    @staticmethod
+    def _customer_needs_email_update(
+        customer: dict[str, Any], email: str
+    ) -> bool:
+        current = (customer.get("email") or "").strip()
+        return current.casefold() != email.casefold()
+
+    async def _upsert_customer(
+        self,
+        external_customer_id: str,
+        *,
+        email: str | None,
+        name: str,
+    ) -> dict[str, Any]:
+        # Lago: POST /customers upserts by external_id (there is no PUT update).
         body: dict[str, Any] = {
             "customer": {
                 "external_id": external_customer_id,
-                "name": external_customer_id,
+                "name": name,
             }
         }
         if email:
@@ -109,7 +146,9 @@ class LagoProvider(ISubscriptionProvider, IMeteringProvider):
         )
         return payload.get("subscription", payload)
 
-    async def cancel_subscription(self, external_subscription_id: str) -> dict[str, Any]:
+    async def cancel_subscription(
+        self, external_subscription_id: str
+    ) -> dict[str, Any]:
         payload = await self._request(
             "DELETE",
             f"/api/v1/subscriptions/{external_subscription_id}",
@@ -117,7 +156,9 @@ class LagoProvider(ISubscriptionProvider, IMeteringProvider):
         )
         return payload.get("subscription", payload)
 
-    async def change_plan(self, external_subscription_id: str, plan_code: str) -> dict[str, Any]:
+    async def change_plan(
+        self, external_subscription_id: str, plan_code: str
+    ) -> dict[str, Any]:
         payload = await self._request(
             "PUT",
             f"/api/v1/subscriptions/{external_subscription_id}",

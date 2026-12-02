@@ -25,18 +25,24 @@ def _correlation_id() -> str:
     return EventPublisher.new_correlation_id()
 
 
-@router.post("", response_model=APIResponse[SubscriptionDTO], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=APIResponse[SubscriptionDTO], status_code=status.HTTP_201_CREATED
+)
 async def create_subscription(
     payload: CreateSubscriptionRequest,
     context: AuthContext = Depends(require_auth_context()),
     service: SubscriptionService = Depends(get_subscription_service),
 ):
-    logger.info("POST /subscriptions", extra={"user_id": context.subject, "plan_code": payload.plan_code})
+    logger.info(
+        "POST /subscriptions",
+        extra={"user_id": context.subject, "plan_code": payload.plan_code},
+    )
     data = await service.get_or_create(
         context.subject,
         payload,
         actor=context.subject,
         correlation_id=_correlation_id(),
+        email=(context.claims or {}).get("email"),
     )
     return APIResponse(data=data)
 
@@ -46,16 +52,16 @@ async def get_my_subscription(
     context: AuthContext = Depends(require_auth_context()),
     service: SubscriptionService = Depends(get_subscription_service),
 ):
-    existing = await service.get_by_user(context.subject)
-    if not existing:
-        data = await service.get_or_create(
-            context.subject,
-            CreateSubscriptionRequest(tenant_id=context.claims.get("tenant_id")),
-            actor=context.subject,
-            correlation_id=_correlation_id(),
-        )
-        return APIResponse(data=data)
-    return APIResponse(data=await service.to_dto(existing))
+    data = await service.get_or_create(
+        context.subject,
+        CreateSubscriptionRequest(
+            tenant_id=(context.claims or {}).get("tenant_id")
+        ),
+        actor=context.subject,
+        correlation_id=_correlation_id(),
+        email=(context.claims or {}).get("email"),
+    )
+    return APIResponse(data=data)
 
 
 @router.patch("/{subscription_id}/cancel", response_model=APIResponse[SubscriptionDTO])

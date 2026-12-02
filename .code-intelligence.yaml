@@ -17,23 +17,18 @@ local:
 gitnexus:
   skipAgentsMd: true
   skipSkills: true
-  group_path: platform/am-platform
-graphify:
-  sources:
-  - docs/
-  - backend/templates/
-  - attachments/
-  out: graphify-out/
-  mcp_name: graphify-corp-docs
-  llm_policy: local
+  group_path: services/am-platform
 capabilities:
-  domain: platform
+  domain: services
   surfaces:
   - http
-  - grpc
-  - libs
+  - config
+  - postgresql
+  - mongodb
+  pdg: true
   scan:
-    static:
+    scan_roots:
     - am-identity
     - am-subscription
     - am-notification
+    - libraries
