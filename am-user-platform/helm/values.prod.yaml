@@ -25,6 +25,8 @@ vault:
 env:
   APP_ENV: production
   LOG_LEVEL: INFO
+  MOBILE_UPDATE_POLICY_JSON: >-
+    {"revision":"prod-initial","policies":{"android:production":{"mode":"off","latest_version":"2.0.2","latest_build":413,"min_supported_build":0},"ios:production":{"mode":"off","latest_version":"2.0.2","latest_build":413,"min_supported_build":0}}}
 
 ingress:
   enabled: true
