@@ -6,6 +6,9 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from am_user_platform.modules.ai.api.internal_router import router as internal_ai_router
 from am_user_platform.modules.ai.api.session_router import router as session_ai_router
+from am_user_platform.modules.mobile.api.update_policy_router import (
+    router as mobile_update_policy_router,
+)
 from am_user_platform.modules.support.api.issue_router import router as support_router
 from am_user_platform.modules.support.api.status_callback_router import (
     router as support_callback_router,
@@ -133,5 +136,6 @@ async def ready() -> dict[str, object]:
 
 app.include_router(session_ai_router)
 app.include_router(internal_ai_router)
+app.include_router(mobile_update_policy_router)
 app.include_router(support_router)
 app.include_router(support_callback_router)
