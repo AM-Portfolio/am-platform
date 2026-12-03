@@ -38,7 +38,7 @@ async def lifespan(_: FastAPI):
         await init_db()
     except Exception:
         logger.exception(
-            "Database init failed â€” health will report degraded until Postgres is available"
+            "Database init failed — health will report degraded until Postgres is available"
         )
     yield
     await close_db()
@@ -49,7 +49,7 @@ app = FastAPI(
     title="AM User Platform Service",
     version="0.1.0",
     description=(
-        "User-facing platform state â€” AI chat memory, support tickets, preferences"
+        "User-facing platform state — AI chat memory, support tickets, preferences"
     ),
     lifespan=lifespan,
 )

@@ -12,7 +12,7 @@ from enum import Enum
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002 — runtime Depends
 
 from am_platform_common import APIResponse
@@ -121,7 +121,7 @@ def resolve_update_policy(
             channel=channel,
             **selected,
         )
-    except (TypeError, ValueError, json.JSONDecodeError) as error:
+    except (TypeError, ValueError, json.JSONDecodeError, ValidationError) as error:
         logger.warning(
             "Invalid mobile update policy configuration; defaulting to off",
             extra={"error": str(error)},

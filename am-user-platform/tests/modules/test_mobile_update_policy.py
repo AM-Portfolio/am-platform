@@ -35,6 +35,18 @@ def test_resolve_update_policy_fails_open_for_invalid_json() -> None:
     assert policy.revision == "default-off"
 
 
+def test_resolve_update_policy_fails_open_for_invalid_mode() -> None:
+    policy = resolve_update_policy(
+        '{"revision":"bad-mode","policies":{"android:internal":'
+        '{"mode":"force-now","latest_version":"2.0.3","latest_build":414}}}',
+        MobilePlatform.android,
+        MobileReleaseChannel.internal,
+    )
+
+    assert policy.mode == MobileUpdateMode.off
+    assert policy.revision == "default-off"
+
+
 def test_update_policy_endpoint_returns_a_success_envelope() -> None:
     client = TestClient(app)
 
