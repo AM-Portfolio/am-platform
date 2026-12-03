@@ -39,15 +39,20 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 async def init_db() -> None:
-    """Create schemas (ai, support) and tables from registered SQLAlchemy models."""
+    """Create schemas (ai, support, mobile) and tables from registered SQLAlchemy models."""
     # Import models so they register on Base.metadata before create_all.
     from am_user_platform.modules.ai import models as ai_models  # noqa: F401
+    from am_user_platform.modules.mobile import models as mobile_models  # noqa: F401
     from am_user_platform.modules.support import models as support_models  # noqa: F401
 
     settings = get_settings()
     engine = get_engine(settings)
     tables = [t.name for t in Base.metadata.sorted_tables]
-    schemas = [ai_models.AI_SCHEMA, support_models.SUPPORT_SCHEMA]
+    schemas = [
+        ai_models.AI_SCHEMA,
+        support_models.SUPPORT_SCHEMA,
+        mobile_models.MOBILE_SCHEMA,
+    ]
     logger.info(
         "Initializing database schema",
         extra={

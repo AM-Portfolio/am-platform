@@ -1,24 +1,27 @@
-"""Public, environment-scoped mobile release policy endpoint.
+"""Public GET + bot PUT for mobile release policy.
 
-The endpoint deliberately returns no account-specific data and therefore does
-not require a user token. Mobile clients use it before authentication to decide
-whether the installed app can continue, should suggest an update, or needs a
-mandatory update.
+GET is anonymous (pre-auth). PUT requires SERVICE_TOKEN bearer and never
+writes Helm mode / message / min override.
 """
 
 from __future__ import annotations
 
+import hmac
 import json
 from enum import Enum
 from typing import Any
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002 — runtime Depends
 
 from am_platform_common import APIResponse
 
 from am_user_platform.core.config import get_settings
+from am_user_platform.core.database import get_db_session, get_session_factory
 from am_user_platform.core.log_utils import get_logger
+from am_user_platform.modules.mobile.services.policy_logic import merge_policy
+from am_user_platform.modules.mobile.services.policy_store import MobilePolicyStore
 
 logger = get_logger("mobile-update-policy")
 
@@ -70,6 +73,14 @@ class MobileUpdatePolicy(BaseModel):
     )
 
 
+class MobileUpdateLatestPut(BaseModel):
+    platform: MobilePlatform
+    channel: MobileReleaseChannel
+    latest_version: str = Field(min_length=1)
+    latest_build: int = Field(ge=0)
+    store_url: str = Field(min_length=1)
+
+
 def _default_policy(
     platform: MobilePlatform, channel: MobileReleaseChannel
 ) -> MobileUpdatePolicy:
@@ -87,17 +98,7 @@ def resolve_update_policy(
     platform: MobilePlatform,
     channel: MobileReleaseChannel,
 ) -> MobileUpdatePolicy:
-    """Parse the Helm-provided policy and select one platform/channel rule.
-
-    The expected setting shape is::
-
-        {"revision": "2026-11-30", "policies": {
-          "android:internal": {"mode": "off", "latest_build": 413}
-        }}
-
-    Invalid or missing configuration never blocks the app; it yields the safe
-    ``off`` policy and is logged so the deployment can be corrected.
-    """
+    """Parse the Helm-provided policy and select one platform/channel rule."""
     if not raw_policy.strip():
         return _default_policy(platform, channel)
 
@@ -128,6 +129,25 @@ def resolve_update_policy(
         return _default_policy(platform, channel)
 
 
+def _require_service_token(
+    authorization: str | None = Header(default=None),
+) -> None:
+    expected = (get_settings().service_token or "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SERVICE_TOKEN not configured",
+        )
+    provided = (authorization or "").strip()
+    if provided.lower().startswith("bearer "):
+        provided = provided[7:].strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid service token",
+        )
+
+
 @router.get(
     "/update-policy",
     response_model=APIResponse[MobileUpdatePolicy],
@@ -140,8 +160,82 @@ async def get_update_policy(
         description="Distribution channel: internal testing or public production."
     ),
 ) -> APIResponse[MobileUpdatePolicy]:
-    policy = resolve_update_policy(
+    helm = resolve_update_policy(
         get_settings().mobile_update_policy_json, platform, channel
     )
+    row = None
+    try:
+        factory = get_session_factory()
+        async with factory() as session:
+            row = await MobilePolicyStore(session).get_row(
+                platform.value, channel.value
+            )
+    except Exception:
+        logger.exception(
+            "mobile update DB read failed; returning Helm-only policy",
+            extra={"platform": platform.value, "channel": channel.value},
+        )
+
+    merged = merge_policy(
+        helm_mode=helm.mode.value,
+        helm_message=helm.message,
+        helm_min=helm.min_supported_build,
+        helm_latest_version=helm.latest_version,
+        helm_latest_build=helm.latest_build,
+        helm_store_url=helm.store_url,
+        revision=helm.revision,
+        platform=platform.value,
+        channel=channel.value,
+        db_latest_version=row.latest_version if row else None,
+        db_latest_build=row.latest_build if row else None,
+        db_store_url=row.store_url if row else None,
+        db_auto_min=row.auto_min_supported_build if row else None,
+    )
+    policy = MobileUpdatePolicy(**merged)
     response.headers["Cache-Control"] = "public, max-age=300"
     return APIResponse(data=policy)
+
+
+@router.put(
+    "/update-policy/latest",
+    response_model=APIResponse[MobileUpdatePolicy],
+    summary="Bot: set latest store version/build (monotonic)",
+)
+async def put_update_policy_latest(
+    body: MobileUpdateLatestPut,
+    _: None = Depends(_require_service_token),
+    session: AsyncSession = Depends(get_db_session),
+) -> APIResponse[MobileUpdatePolicy]:
+    store = MobilePolicyStore(session)
+    try:
+        row = await store.put_latest(
+            platform=body.platform.value,
+            channel=body.channel.value,
+            latest_version=body.latest_version,
+            latest_build=body.latest_build,
+            store_url=body.store_url,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
+        ) from error
+
+    helm = resolve_update_policy(
+        get_settings().mobile_update_policy_json, body.platform, body.channel
+    )
+    merged = merge_policy(
+        helm_mode=helm.mode.value,
+        helm_message=helm.message,
+        helm_min=helm.min_supported_build,
+        helm_latest_version=helm.latest_version,
+        helm_latest_build=helm.latest_build,
+        helm_store_url=helm.store_url,
+        revision=helm.revision,
+        platform=body.platform.value,
+        channel=body.channel.value,
+        db_latest_version=row.latest_version,
+        db_latest_build=row.latest_build,
+        db_store_url=row.store_url,
+        db_auto_min=row.auto_min_supported_build,
+    )
+    return APIResponse(data=MobileUpdatePolicy(**merged))
