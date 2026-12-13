@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from am_identity.deps import get_identity_provider
 from am_identity.email.rate_limit import enforce_rate_limit
@@ -11,6 +11,9 @@ from am_identity.schemas.auth import (
     GoogleAuthURLResponse,
     GoogleCallbackRequest,
     GoogleTokenRequest,
+    HandoffExchangeRequest,
+    HandoffMintRequest,
+    HandoffMintResponse,
     LoginRequest,
     LogoutRequest,
     OTPLoginRequest,
@@ -85,6 +88,71 @@ async def google_callback(
     )
     record_token_login(request, tokens, platform="web")
     return tokens
+
+
+@router.post("/idp/{idp_provider}/url", response_model=GoogleAuthURLResponse)
+@router.post("/social/{idp_provider}/url", response_model=GoogleAuthURLResponse)
+async def idp_auth_url(
+    idp_provider: str,
+    payload: GoogleAuthURLRequest,
+    provider: IIdentityProvider = Depends(get_identity_provider),
+):
+    return await provider.build_idp_auth_url(
+        idp_provider,
+        payload.redirect_uri,
+        referral_code=payload.referral_code,
+        device_id=payload.device_id,
+    )
+
+
+@router.post("/idp/{idp_provider}/callback", response_model=TokenResponse)
+@router.post("/social/{idp_provider}/callback", response_model=TokenResponse)
+async def idp_callback(
+    idp_provider: str,
+    payload: GoogleCallbackRequest,
+    request: Request,
+    provider: IIdentityProvider = Depends(get_identity_provider),
+):
+    tokens = await provider.authenticate_idp(
+        idp_provider,
+        payload.code,
+        payload.state,
+        payload.redirect_uri,
+        referral_code=payload.referral_code,
+        device_id=payload.device_id,
+    )
+    record_token_login(request, tokens, platform="web")
+    return tokens
+
+
+@router.post("/handoff/mint", response_model=HandoffMintResponse)
+async def mint_handoff(
+    payload: HandoffMintRequest,
+    authorization: str | None = Header(default=None),
+    provider: IIdentityProvider = Depends(get_identity_provider),
+):
+    token = payload.access_token
+    if not token and authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing access token for handoff mint",
+        )
+    return await provider.mint_handoff(
+        access_token=token,
+        refresh_token=payload.refresh_token,
+        expires_in=payload.expires_in,
+        token_type=payload.token_type,
+    )
+
+
+@router.post("/handoff/exchange", response_model=TokenResponse)
+async def exchange_handoff(
+    payload: HandoffExchangeRequest,
+    provider: IIdentityProvider = Depends(get_identity_provider),
+):
+    return await provider.exchange_handoff(payload.code)
 
 
 @router.post("/google/token", response_model=TokenResponse)

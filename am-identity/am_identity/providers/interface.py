@@ -52,6 +52,42 @@ class IIdentityProvider(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    async def build_idp_auth_url(
+        self,
+        provider_name: str,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def authenticate_idp(
+        self,
+        provider_name: str,
+        code: str,
+        state: str,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def mint_handoff(
+        self,
+        *,
+        access_token: str,
+        refresh_token: str | None = None,
+        expires_in: int | None = None,
+        token_type: str = "Bearer",
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+    async def exchange_handoff(self, code: str) -> dict[str, Any]:
+        raise NotImplementedError
+
+    @abstractmethod
     async def build_google_auth_url(
         self,
         redirect_uri: str,
