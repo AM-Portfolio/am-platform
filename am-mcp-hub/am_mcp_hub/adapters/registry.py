@@ -125,8 +125,6 @@ async def build_tools(
                 "list_skills",
                 "List all SKILL.md entries from ~/.asrax and ~/.am (Docker mount)",
                 list_skills,
-                visibility="public",
-                required_roles=(),
                 required_scope="mcp:read",
             ),
             _tool(
@@ -134,16 +132,12 @@ async def build_tools(
                 "Read full skill markdown + frontmatter by name",
                 get_skill,
                 {"name": {"type": "string", "description": "Skill folder / frontmatter name"}},
-                visibility="public",
-                required_roles=(),
                 required_scope="mcp:read",
             ),
             _tool(
                 "list_agents",
                 "List agent markdown files from mounted asrax homes",
                 list_agents,
-                visibility="public",
-                required_roles=(),
                 required_scope="mcp:read",
             ),
             _tool(
@@ -151,8 +145,6 @@ async def build_tools(
                 "Read one agent file by name or relative path",
                 get_agent,
                 {"name": {"type": "string"}, "rel": {"type": "string"}},
-                visibility="public",
-                required_roles=(),
                 required_scope="mcp:read",
             ),
             _tool(

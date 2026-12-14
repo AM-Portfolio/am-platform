@@ -15,7 +15,7 @@ from am_mcp_hub.api.ui_schemas import (
 )
 from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.core.database import get_db_session
-from am_mcp_hub.services.auth import AuthContext, require_auth
+from am_mcp_hub.services.auth import AuthContext, require_auth, require_platform_admin
 from am_mcp_hub.services.catalog import list_integrations, set_org_integration
 from am_mcp_hub.services.inspect_report import load_inspect_report
 from am_mcp_hub.services.marketplace import (
@@ -57,7 +57,7 @@ class IntegrationPatch(BaseModel):
 @router.get("/integrations", response_model=list[IntegrationOut], tags=["integrations"], summary="List integrations")
 async def get_integrations(
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     rows = await list_integrations(session, ctx.org_slug)
     return [
@@ -79,7 +79,7 @@ async def patch_integration(
     slug: str,
     body: IntegrationPatch,
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     row = await set_org_integration(
         session,
@@ -160,7 +160,7 @@ async def ui_config():
 )
 async def home_summary(
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     """Aggregate counts for Home. User vault stays on laptop mounts; no upload."""
     _ = ctx
@@ -195,7 +195,7 @@ async def home_summary(
 )
 async def work_summary(
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     _ = ctx
     from am_mcp_hub.services.work_summary import build_work_summary
@@ -219,7 +219,7 @@ async def tools_index(
     limit: int = Query(500, ge=1, le=2000),
     offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     """Browse probed host tools + hub-callable /mcp tools. Call only works for hub scope."""
     _ = ctx
@@ -238,7 +238,7 @@ async def tools_index(
 
 
 @router.get("/google/status", tags=["google"], summary="Google Workspace proxy status")
-async def google_workspace_status():
+async def google_workspace_status(_ctx: AuthContext = Depends(require_platform_admin)):
     from am_mcp_hub.services.google_status import google_status
 
     return await google_status(get_settings())
@@ -256,7 +256,7 @@ class MarketplaceControlsPatch(BaseModel):
 async def patch_marketplace_controls(
     body: MarketplaceControlsPatch,
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     """Toggle MCP on/off and write vs read-only for one marketplace item."""
     out: dict[str, Any] = {"slug": body.slug, "kind": body.kind}
@@ -296,7 +296,7 @@ class MarketplaceRefreshBody(BaseModel):
 async def marketplace_refresh(
     body: MarketplaceRefreshBody,
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     """Refresh one Marketplace/Catalog card from report, optionally live-probing via host helper."""
     _ = ctx
@@ -325,7 +325,7 @@ async def marketplace_refresh(
 )
 async def marketplace_mcp_sync(
     body: MarketplaceMcpSyncRequest,
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     """Proxy to host probe-server to write enabled launchers into local IDE/LLM configs on this computer."""
     _ = ctx
@@ -341,7 +341,7 @@ async def marketplace_mcp_sync(
 @router.get("/marketplace", tags=["marketplace"], summary="Marketplace catalog")
 async def marketplace(
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_platform_admin),
 ):
     rows = await list_integrations(session, ctx.org_slug)
     settings = get_settings()
@@ -359,7 +359,7 @@ async def marketplace(
 
 
 @router.get("/inspect-report", tags=["marketplace"], summary="Host MCP inspect report (full results)")
-async def inspect_report(ctx: AuthContext = Depends(require_auth)):
+async def inspect_report(ctx: AuthContext = Depends(require_platform_admin)):
     _ = ctx
     report = await asyncio.to_thread(load_inspect_report, get_settings())
     if report is None:
@@ -382,7 +382,7 @@ async def inspect_report(ctx: AuthContext = Depends(require_auth)):
 
 
 @router.get("/catalog")
-async def catalog_snapshot(ctx: AuthContext = Depends(require_auth)):
+async def catalog_snapshot(ctx: AuthContext = Depends(require_platform_admin)):
     from am_mcp_hub.services.laptop_catalog import catalog_overview
 
     return await asyncio.to_thread(catalog_overview, get_settings())

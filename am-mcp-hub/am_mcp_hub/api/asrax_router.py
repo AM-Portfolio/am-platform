@@ -39,6 +39,7 @@ from am_mcp_hub.services.auth import (
     assert_can_write_env,
     is_platform_admin,
     require_auth,
+    require_console,
 )
 from am_mcp_hub.services import agent_profiles as profiles
 from am_mcp_hub.services import catalog_index as cat_index
@@ -743,6 +744,7 @@ router = APIRouter(
     prefix="/api/v1/asrax",
     tags=["asrax"],
     generate_unique_id_function=_unique_id("asrax"),
+    dependencies=[Depends(require_console)],
 )
 router.include_router(_routes)
 
@@ -751,5 +753,6 @@ deprecated_router = APIRouter(
     tags=["asrax"],
     deprecated=True,
     generate_unique_id_function=_unique_id("laptop"),
+    dependencies=[Depends(require_console)],
 )
 deprecated_router.include_router(_routes)

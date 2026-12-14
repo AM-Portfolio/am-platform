@@ -115,7 +115,7 @@ def test_viewer_cannot_list_or_call_internal_tools(monkeypatch):
         )
         assert listed.status_code == 200
         names = {t["name"] for t in listed.json()["result"]["tools"]}
-        assert "list_skills" in names
+        assert "list_skills" not in names  # internal catalog, not for ordinary users
         assert "hub_status" not in names
         assert "catalog_overview" not in names
 

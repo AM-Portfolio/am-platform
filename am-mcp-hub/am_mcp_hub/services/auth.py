@@ -267,6 +267,31 @@ async def require_platform_admin(ctx: AuthContext = Depends(require_auth)) -> Au
     return ctx
 
 
+def is_env_writer(ctx: AuthContext) -> bool:
+    return any(env_writer_role(env) in ctx.roles for env in ENVS)
+
+
+async def require_console(request: Request, ctx: AuthContext = Depends(require_auth)) -> AuthContext:
+    """Guard the asrax console API: platform_admin only, plus env writers on the env matrix."""
+    if is_platform_admin(ctx):
+        return ctx
+    if request.url.path.endswith("/mcp-env-access") and is_env_writer(ctx):
+        return ctx
+    raise HTTPException(status_code=403, detail="requires platform_admin")
+
+
+async def require_google_access(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Guard the Google Workspace proxy. Local dev bypass keeps working without a hub token."""
+    if get_settings().hub_dev_bypass_auth:
+        return
+    ctx = await require_auth(request, session)
+    if not (is_platform_admin(ctx) or "admin" in ctx.roles):
+        raise HTTPException(status_code=403, detail="requires admin or platform_admin")
+
+
 def require_env_write(env: str):
     async def _dep(ctx: AuthContext = Depends(require_auth)) -> AuthContext:
         want = (env or "").strip().lower()

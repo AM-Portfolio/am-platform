@@ -7,10 +7,14 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from am_mcp_hub.services.auth import AuthContext, require_auth
+from am_mcp_hub.services.auth import AuthContext, require_auth, require_platform_admin
 from am_mcp_hub.services import local_creds as creds
 
-router = APIRouter(prefix="/api/v1/local-creds", tags=["local-creds"])
+router = APIRouter(
+    prefix="/api/v1/local-creds",
+    tags=["local-creds"],
+    dependencies=[Depends(require_platform_admin)],
+)
 
 
 class CredWrite(BaseModel):

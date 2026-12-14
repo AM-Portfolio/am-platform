@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from am_mcp_hub.adapters.registry import build_tools
+from am_mcp_hub.adapters.registry import build_tools, is_tool_allowed
 from am_mcp_hub.core.config import HubSettings, get_settings
 from am_mcp_hub.services import agent_profiles as profiles
 from am_mcp_hub.services.auth import AuthContext, is_platform_admin
@@ -70,6 +70,8 @@ async def build_ide_bootstrap(
         data = await asyncio.to_thread(profiles.build_agents_bootstrap, settings)
     except CatalogWriteError:
         data = {"agents": [], "skills": [], "rules": []}
+    if not is_platform_admin(ctx):
+        data = {"agents": [], "skills": [], "rules": []}
     agents = _filter_agents(list(data.get("agents") or []), ctx, settings)
 
     enabled = await enabled_only(session, ctx.org_slug)
@@ -77,7 +79,7 @@ async def build_ide_bootstrap(
     tools: list[dict[str, Any]] = []
     for t in tools_raw:
         name = str(t.get("name") or "")
-        if not name:
+        if not name or not is_tool_allowed(ctx, t):
             continue
         mutates = tool_mutates(name)
         if _viewer_only(ctx) and mutates:
@@ -93,7 +95,7 @@ async def build_ide_bootstrap(
         tools.append(item)
 
     base = request_base.rstrip("/")
-    catalog_pack = enrich_catalog_entries(settings, data)
+    catalog_pack = enrich_catalog_entries(settings, data) if is_platform_admin(ctx) else {}
     return {
         "user": {
             "subject": ctx.subject,
