@@ -13,6 +13,7 @@ import jwt
 from fastapi import HTTPException, status
 from jwt import InvalidTokenError, PyJWKClient, PyJWKClientConnectionError
 
+from am_identity.services.handoff_store import MemoryHandoffs
 from am_identity.core.config import IdentitySettings
 from am_identity.core.kafka import (
     ATTR_ACQUISITION_SOURCE,
@@ -93,7 +94,7 @@ def _parse_settings_attribute(attributes: dict[str, Any] | None) -> dict[str, An
 
 
 class KeycloakIdentityProvider(IIdentityProvider):
-    def __init__(self, settings: IdentitySettings):
+    def __init__(self, settings: IdentitySettings, handoffs: Any = None):
         self.settings = settings
         keycloak_base = settings.keycloak_url.rstrip("/")
         self._openid_base = (
@@ -119,7 +120,7 @@ class KeycloakIdentityProvider(IIdentityProvider):
             "Accept": "application/json",
         }
         self._google_states: dict[str, dict[str, Any]] = {}
-        self._handoff_codes: dict[str, dict[str, Any]] = {}
+        self._handoffs = handoffs or MemoryHandoffs()
         self.client = httpx.AsyncClient(
             timeout=self._session_timeout, verify=settings.verify_ssl
         )
@@ -1036,12 +1037,6 @@ class KeycloakIdentityProvider(IIdentityProvider):
             )
         return alias
 
-    def _cleanup_expired_handoffs(self) -> None:
-        now = time.time()
-        expired = [k for k, v in self._handoff_codes.items() if v.get("expires_at", 0) <= now]
-        for k in expired:
-            self._handoff_codes.pop(k, None)
-
     async def mint_handoff(
         self,
         *,
@@ -1050,21 +1045,23 @@ class KeycloakIdentityProvider(IIdentityProvider):
         expires_in: int | None = None,
         token_type: str = "Bearer",
     ) -> dict[str, Any]:
-        self._cleanup_expired_handoffs()
         ttl = int(self.settings.handoff_ttl_seconds)
-        code = secrets.token_urlsafe(32)
-        self._handoff_codes[code] = {
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "expires_in": expires_in if expires_in is not None else self.settings.service_token_ttl,
-            "token_type": token_type,
-            "expires_at": time.time() + ttl,
-        }
+        code = await self._handoffs.put(
+            {
+                "access_token": access_token,
+                "refresh_token": refresh_token,
+                "expires_in": expires_in
+                if expires_in is not None
+                else self.settings.service_token_ttl,
+                "token_type": token_type,
+            },
+            ttl,
+        )
         return {"handoff": code, "expires_in": max(0, ttl)}
 
     async def exchange_handoff(self, code: str) -> dict[str, Any]:
-        entry = self._handoff_codes.pop(str(code or "").strip(), None)
-        if entry is None or entry.get("expires_at", 0) <= time.time():
+        entry = await self._handoffs.take(str(code or "").strip())
+        if entry is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired handoff code",

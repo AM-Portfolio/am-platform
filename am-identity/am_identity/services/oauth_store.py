@@ -87,7 +87,7 @@ class OAuthStore:
 
 
 @lru_cache(maxsize=1)
-def _local_secrets() -> tuple[str, str]:
+def local_secrets() -> tuple[str, str]:
     """Per-process key and pepper for dev/test, where none are configured."""
     return Fernet.generate_key().decode(), secrets.token_urlsafe(32)
 
@@ -108,7 +108,7 @@ async def get_oauth_store() -> AsyncGenerator[OAuthStore, None]:
     settings = get_settings()
     key, pepper = settings.mcp_token_encryption_key, settings.mcp_token_pepper
     if not key or not pepper:
-        local_key, local_pepper = _local_secrets()
+        local_key, local_pepper = local_secrets()
         key, pepper = key or local_key, pepper or local_pepper
     try:
         box = SecretBox(key)

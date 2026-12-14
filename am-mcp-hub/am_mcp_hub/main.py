@@ -110,7 +110,7 @@ async def oauth_protected_resource(request: Request, path: str = ""):
         "resource": f"{base}/mcp",
         "authorization_servers": [identity_base],
         "bearer_methods_supported": ["header"],
-        "scopes_supported": ["openid", "profile", "mcp:read", "mcp:tools"],
+        "scopes_supported": ["openid", "profile", "mcp:read", "mcp:create", "mcp:tools"],
     }
 
 
@@ -123,7 +123,7 @@ async def oauth_authorization_server(request: Request, path: str = ""):
         "authorization_endpoint": f"{identity_base}/oauth/authorize",
         "token_endpoint": f"{identity_base}/oauth/token",
         "registration_endpoint": f"{identity_base}/oauth/register",
-        "scopes_supported": ["openid", "profile", "mcp:read", "mcp:tools"],
+        "scopes_supported": ["openid", "profile", "mcp:read", "mcp:create", "mcp:tools"],
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "token_endpoint_auth_methods_supported": ["none", "client_secret_post"],
