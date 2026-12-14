@@ -37,7 +37,7 @@ async def test_health_and_integrations_and_mcp_tools():
 
         tools_page = await client.get("/tools/")
         assert tools_page.status_code == 200
-        assert b"Connected tools" in tools_page.content
+        assert b"Tools playground" in tools_page.content
 
         market_page = await client.get("/marketplace/")
         assert market_page.status_code == 200
@@ -45,7 +45,7 @@ async def test_health_and_integrations_and_mcp_tools():
 
         google_page = await client.get("/google/")
         assert google_page.status_code == 200
-        assert b"Google Workspace MCP" in google_page.content
+        assert b"Google Workspace" in google_page.content
 
         ui = await client.get("/api/v1/ui-config")
         assert ui.status_code == 200

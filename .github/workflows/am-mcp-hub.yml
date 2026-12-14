@@ -1,0 +1,67 @@
+# Tests and image build for am-mcp-hub. It deliberately does not deploy:
+# the hub has no am-gitops app yet. The central Contabo workflow is not used
+# because it auto-syncs preprod on main and does not fail on test errors.
+name: AM MCP Hub
+
+on:
+  push:
+    branches: ["main", "develop"]
+    paths:
+      - "am-mcp-hub/**"
+      - ".github/workflows/am-mcp-hub.yml"
+  pull_request:
+    branches: ["main", "develop"]
+    paths:
+      - "am-mcp-hub/**"
+      - ".github/workflows/am-mcp-hub.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: am-mcp-hub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Test
+        run: python -m pytest -q
+
+  image:
+    name: Build image
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/am-portfolio/am-platform/am-mcp-hub
+      # Only main and develop publish, so a manual run elsewhere cannot overwrite their tags.
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, and push from main or develop
+        uses: docker/build-push-action@v6
+        with:
+          context: am-mcp-hub
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:${{ github.ref == 'refs/heads/main' && 'latest' || 'develop' }}
