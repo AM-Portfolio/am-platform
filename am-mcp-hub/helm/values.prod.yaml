@@ -11,7 +11,10 @@ resources:
     memory: 256Mi
 
 vault:
-  enabled: false
+  enabled: true
+  secretPaths:
+    mcp-hub:
+      path: "apps/data/prod/services/am-mcp-hub"
 
 ingress:
   enabled: true
@@ -41,7 +44,8 @@ env:
   LOG_LEVEL: INFO
   HUB_DEV_BYPASS_AUTH: "0"
   DATABASE_URL: "sqlite+aiosqlite:////tmp/mcp_hub.db"
-  IDENTITY_URL: "http://am-identity-prod.am-apps-prod.svc.cluster.local:8080"
+  # Public address: it is also what sign-in discovery hands to MCP clients.
+  IDENTITY_URL: "https://am.asrax.in/identity"
   DEFAULT_ORG_SLUG: asrax
   LOCAL_CREDS_DIR: "/tmp/local-creds"
   LAPTOP_ASRAX_DIR: "/tmp/laptop-asrax"

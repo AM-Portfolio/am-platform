@@ -1,0 +1,6 @@
+vault:
+  secretPaths:
+    mcp-hub:
+      mappings:
+        HUB_ROLE_MAP: "HUB_ROLE_MAP"
+        POSTIZ_API_KEY: "POSTIZ_API_KEY"

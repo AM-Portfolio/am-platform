@@ -1,4 +1,4 @@
-# Dev — am-mcp-hub on nonprod VPS (am-apps-dev)
+# Dev - am-mcp-hub on am-dev-apps (am-apps-dev), https://mcp-dev.asrax.in
 environment: dev
 replicaCount: 1
 
@@ -11,7 +11,10 @@ resources:
     memory: 256Mi
 
 vault:
-  enabled: false
+  enabled: true
+  secretPaths:
+    mcp-hub:
+      path: "apps/data/dev/services/am-mcp-hub"
 
 ingress:
   enabled: true
@@ -19,24 +22,21 @@ ingress:
   annotations:
     kubernetes.io/ingress.class: "traefik"
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: >-
-      am-apps-dev-dev-global-cors@kubernetescrd,
-      am-apps-dev-dev-strip-prefix@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: am-apps-dev-dev-global-cors@kubernetescrd
   hosts:
-    - host: am-dev.asrax.in
+    - host: mcp-dev.asrax.in
       paths:
-        - path: /hub
+        - path: /
           pathType: Prefix
 
 env:
   APP_ENV: dev
   LOG_LEVEL: DEBUG
-  # Temporary until Vault secrets + Postgres are wired; auth still accepts Bearer.
-  HUB_DEV_BYPASS_AUTH: "1"
+  HUB_DEV_BYPASS_AUTH: "0"
   DATABASE_URL: "sqlite+aiosqlite:////tmp/mcp_hub.db"
-  IDENTITY_URL: "http://am-identity-dev.am-apps-dev.svc.cluster.local:8080"
+  IDENTITY_URL: "https://am-dev.asrax.in/identity"
   DEFAULT_ORG_SLUG: asrax
   LOCAL_CREDS_DIR: "/tmp/local-creds"
   LAPTOP_ASRAX_DIR: "/tmp/laptop-asrax"
   LAPTOP_AM_DIR: "/tmp/laptop-am"
-  PUBLIC_BASE_URL: "https://am-dev.asrax.in/hub"
+  PUBLIC_BASE_URL: "https://mcp-dev.asrax.in"

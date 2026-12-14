@@ -1,0 +1,55 @@
+# Preprod - am-mcp-hub
+environment: preprod
+replicaCount: 1
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 1m
+    memory: 64Mi
+
+vault:
+  enabled: true
+  secretPaths:
+    mcp-hub:
+      path: "apps/data/preprod/services/am-mcp-hub"
+
+ingress:
+  enabled: true
+  className: "traefik"
+  annotations:
+    kubernetes.io/ingress.class: "traefik"
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: am-apps-preprod-global-cors@kubernetescrd
+  hosts:
+    - host: mcp-preprod.asrax.in
+      # MCP, sign-in discovery and health only. The console UI and its REST API stay in-cluster.
+      paths:
+        - path: /mcp
+          pathType: Prefix
+        - path: /sse
+          pathType: Prefix
+        - path: /.well-known
+          pathType: Prefix
+        - path: /oauth
+          pathType: Prefix
+        - path: /health
+          pathType: Prefix
+
+env:
+  APP_ENV: preprod
+  LOG_LEVEL: INFO
+  HUB_DEV_BYPASS_AUTH: "0"
+  DATABASE_URL: "sqlite+aiosqlite:////tmp/mcp_hub.db"
+  # Public address: it is also what sign-in discovery hands to MCP clients.
+  IDENTITY_URL: "https://am-preprod.asrax.in/identity"
+  DEFAULT_ORG_SLUG: asrax
+  LOCAL_CREDS_DIR: "/tmp/local-creds"
+  LAPTOP_ASRAX_DIR: "/tmp/laptop-asrax"
+  LAPTOP_AM_DIR: "/tmp/laptop-am"
+  PUBLIC_BASE_URL: "https://mcp-preprod.asrax.in"
+  # Only the upstreams that have a preprod app in am-gitops.
+  HUB_UPSTREAM_SERVERS: >-
+    [{"slug":"mkt-agent","url":"http://am-mkt-agents-preprod.am-agents-preprod.svc.cluster.local:8160/mcp","prefix":"mkt","visibility":"subscriber","required_roles":["mkt_pro","operator","platform_admin"]},{"slug":"am-qa-agent","url":"http://am-qa-agents-preprod.am-agents-preprod.svc.cluster.local:8150/mcp","prefix":"qa","visibility":"internal","required_roles":["qa_operator","operator","platform_admin"]},{"slug":"am-mcp-server","url":"http://am-mcp-server-preprod.am-agents-preprod.svc.cluster.local:8080/sse","prefix":"core","visibility":"internal","required_roles":["operator","platform_admin"]}]
