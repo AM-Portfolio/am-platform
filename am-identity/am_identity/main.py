@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from am_identity.db.database import init_db
 from am_identity.api.admin_router import router as admin_router
 from am_identity.api.auth_router import router as auth_router
 from am_identity.api.bff_router import router as bff_router
@@ -50,6 +51,7 @@ async def run_purge_scheduler():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await init_db()
     if settings.app_env.lower() in ("dev", "local"):
         print("[BACKGROUND SCHEDULER] Starting dev/local background purge scheduler...")
         asyncio.create_task(run_purge_scheduler())

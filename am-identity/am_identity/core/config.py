@@ -76,6 +76,13 @@ class IdentitySettings(BaseSettings):
     kafka_username: str = Field(default="", alias="KAFKA_USERNAME")
     kafka_password: str = Field(default="", alias="KAFKA_PASSWORD")
 
+    # AI-tool (MCP) sign-in. Required outside dev/test; without them only the OAuth
+    # endpoints answer 503. The database is the existing shared one, own schema.
+    identity_database_url: str = Field(default="", alias="IDENTITY_DATABASE_URL")
+    mcp_token_encryption_key: str = Field(default="", alias="MCP_TOKEN_ENCRYPTION_KEY")
+    mcp_token_pepper: str = Field(default="", alias="MCP_TOKEN_PEPPER")
+    mcp_allowed_resources: str = Field(default="", alias="MCP_ALLOWED_RESOURCES")
+
     # Marketing acquisition → n8n → Google Sheets (empty until wired in Vault).
     acquisition_webhook_url: str = Field(default="", alias="ACQUISITION_WEBHOOK_URL")
 
