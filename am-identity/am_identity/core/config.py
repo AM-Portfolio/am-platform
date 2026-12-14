@@ -35,6 +35,11 @@ class IdentitySettings(BaseSettings):
     google_state_ttl_seconds: int = Field(default=300, alias="GOOGLE_STATE_TTL_SECONDS")
     # Host allowlist — set per env in Vault (ALLOWED_GOOGLE_REDIRECT_URIS). No code defaults.
     allowed_google_redirect_uris: str = Field(..., alias="ALLOWED_GOOGLE_REDIRECT_URIS")
+    allowed_redirect_uris: str = Field(default="", alias="ALLOWED_REDIRECT_URIS")
+    allowed_idp_providers: str = Field(
+        default="google", alias="ALLOWED_IDP_PROVIDERS"
+    )
+    handoff_ttl_seconds: int = Field(default=60, alias="HANDOFF_TTL_SECONDS")
 
     service_token_ttl: int = Field(default=300, alias="SERVICE_TOKEN_TTL")
 

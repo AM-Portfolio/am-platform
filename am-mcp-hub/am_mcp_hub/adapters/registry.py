@@ -7,10 +7,26 @@ from typing import Any, Awaitable, Callable
 import httpx
 
 from am_mcp_hub.core.config import get_settings
+from am_mcp_hub.adapters.upstream_mcp import build_upstream_tools
 from am_mcp_hub.services import local_creds
+from am_mcp_hub.services.auth import AuthContext, is_platform_admin
 from am_mcp_hub.services.catalog import EnabledIntegration
 
 ToolHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
+
+
+def is_tool_allowed(ctx: AuthContext, tool: dict[str, Any]) -> bool:
+    """Default-deny RBAC + scope check for MCP tools."""
+    required_scope = str(tool.get("required_scope") or "mcp:tools")
+    if ctx.scopes and required_scope not in ctx.scopes:
+        return False
+    if is_platform_admin(ctx) or "admin" in ctx.roles:
+        return True
+    visibility = str(tool.get("visibility") or "internal")
+    if visibility == "public":
+        return True
+    required_roles = tuple(tool.get("required_roles") or ("platform_admin",))
+    return any(r in ctx.roles for r in required_roles)
 
 
 def _tool(
@@ -18,6 +34,10 @@ def _tool(
     description: str,
     handler: ToolHandler,
     properties: dict[str, Any] | None = None,
+    *,
+    visibility: str = "internal",
+    required_roles: tuple[str, ...] = ("platform_admin",),
+    required_scope: str = "mcp:tools",
 ) -> dict[str, Any]:
     return {
         "name": name,
@@ -28,10 +48,17 @@ def _tool(
             "additionalProperties": True,
         },
         "handler": handler,
+        "visibility": visibility,
+        "required_roles": required_roles,
+        "required_scope": required_scope,
     }
 
 
-async def build_tools(enabled: list[EnabledIntegration]) -> list[dict[str, Any]]:
+async def build_tools(
+    enabled: list[EnabledIntegration],
+    *,
+    user_token: str | None = None,
+) -> list[dict[str, Any]]:
     settings = get_settings()
     tools: list[dict[str, Any]] = []
 
@@ -98,23 +125,35 @@ async def build_tools(enabled: list[EnabledIntegration]) -> list[dict[str, Any]]
                 "list_skills",
                 "List all SKILL.md entries from ~/.asrax and ~/.am (Docker mount)",
                 list_skills,
+                visibility="public",
+                required_roles=(),
+                required_scope="mcp:read",
             ),
             _tool(
                 "get_skill",
                 "Read full skill markdown + frontmatter by name",
                 get_skill,
                 {"name": {"type": "string", "description": "Skill folder / frontmatter name"}},
+                visibility="public",
+                required_roles=(),
+                required_scope="mcp:read",
             ),
             _tool(
                 "list_agents",
                 "List agent markdown files from mounted asrax homes",
                 list_agents,
+                visibility="public",
+                required_roles=(),
+                required_scope="mcp:read",
             ),
             _tool(
                 "get_agent",
                 "Read one agent file by name or relative path",
                 get_agent,
                 {"name": {"type": "string"}, "rel": {"type": "string"}},
+                visibility="public",
+                required_roles=(),
+                required_scope="mcp:read",
             ),
             _tool(
                 "list_rules",
@@ -410,4 +449,5 @@ async def build_tools(enabled: list[EnabledIntegration]) -> list[dict[str, Any]]
 
             await append_google_workspace_tools(tools, settings=settings, integ=integ)
 
+    tools.extend(await build_upstream_tools(user_token=user_token))
     return tools

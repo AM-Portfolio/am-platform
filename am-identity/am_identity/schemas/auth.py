@@ -146,6 +146,25 @@ class TokenResponse(BaseModel):
     scope: str | None = None
 
 
+class HandoffMintRequest(BaseModel):
+    access_token: str | None = None
+    refresh_token: str | None = None
+    expires_in: int | None = None
+    refresh_expires_in: int | None = None
+    scope: str | None = None
+    token_type: str = "Bearer"
+    target_origin: str | None = None
+
+
+class HandoffMintResponse(BaseModel):
+    handoff: str
+    expires_in: int
+
+
+class HandoffExchangeRequest(BaseModel):
+    code: str
+
+
 class VerifyEmailConfirmResponse(TokenResponse):
     """Verify-email confirm verifies the mailbox and returns a login session."""
 

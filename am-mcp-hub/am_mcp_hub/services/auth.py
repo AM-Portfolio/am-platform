@@ -30,6 +30,7 @@ class AuthContext:
     email: str | None = None
     token: str | None = None
     roles: tuple[str, ...] = ()
+    scopes: tuple[str, ...] = ()
 
 
 def parse_role_map(raw: str) -> dict[str, list[str]]:
@@ -157,36 +158,78 @@ async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
         return ctx
 
     if not token:
-        raise HTTPException(status_code=401, detail="Bearer token required")
+        base = (settings.public_base_url or str(request.base_url)).rstrip("/")
+        raise HTTPException(
+            status_code=401,
+            detail="Bearer token required",
+            headers={
+                "WWW-Authenticate": f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource"'
+            },
+        )
 
-    # Prefer identity introspection when available; fall back to opaque subject.
-    subject = "asrax-user"
+    # Validate token against am-identity /users/me (fallback /auth/me). Fail closed on errors.
+    subject = ""
     email = None
+    identity_roles: list[str] = []
+    scopes: tuple[str, ...] = ("mcp:read", "mcp:tools")
+    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
+            id_base = settings.identity_url.rstrip("/")
             resp = await client.get(
-                f"{settings.identity_url.rstrip('/')}/auth/me",
+                f"{id_base}/users/me",
                 headers={"Authorization": f"Bearer {token}"},
             )
-            if resp.status_code == 200:
-                data = resp.json()
-                subject = str(data.get("sub") or data.get("id") or subject)
-                email = data.get("email")
-    except httpx.HTTPError:
-        subject = f"token:{token[:12]}"
+            if resp.status_code == 404:
+                resp = await client.get(
+                    f"{id_base}/auth/me",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+            if resp.status_code != 200:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid or expired Bearer token",
+                    headers={
+                        "WWW-Authenticate": f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource"'
+                    },
+                )
+            data = resp.json()
+            subject = str(data.get("sub") or data.get("id") or "").strip()
+            if not subject:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Token missing subject",
+                    headers={
+                        "WWW-Authenticate": f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource"'
+                    },
+                )
+            email = data.get("email")
+            raw_roles = data.get("roles")
+            if isinstance(raw_roles, list):
+                identity_roles = [str(r).strip().lower() for r in raw_roles if str(r).strip()]
+            raw_scope = data.get("scope")
+            if isinstance(raw_scope, str) and raw_scope.strip():
+                scopes = tuple(raw_scope.split())
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Identity service unavailable",
+        ) from exc
 
     email_s = email if isinstance(email, str) else None
-    roles = resolve_roles(
+    mapped_roles = resolve_roles(
         subject=subject,
         email=email_s,
         role_map_raw=settings.hub_role_map,
     )
+    merged_roles = tuple(dict.fromkeys([*mapped_roles, *identity_roles]))
     ctx = AuthContext(
         subject=subject,
         org_slug=settings.default_org_slug,
         email=email_s,
         token=token,
-        roles=roles,
+        roles=merged_roles,
+        scopes=scopes,
     )
     await _ensure_user(session, ctx)
     await session.commit()

@@ -10,10 +10,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from am_mcp_hub.adapters.registry import build_tools
+from am_mcp_hub.adapters.registry import build_tools, is_tool_allowed
 from am_mcp_hub.core.database import get_db_session
 from am_mcp_hub.models.db import AuditEvent, Organization
-from am_mcp_hub.services.auth import AuthContext, require_auth
+from am_mcp_hub.services.auth import AuthContext, is_platform_admin, require_auth
 from am_mcp_hub.services.catalog import enabled_only
 from am_mcp_hub.services import sse_sessions
 
@@ -22,7 +22,7 @@ router = APIRouter(tags=["mcp"])
 
 async def _tools_for(session: AsyncSession, ctx: AuthContext) -> list[dict[str, Any]]:
     enabled = await enabled_only(session, ctx.org_slug)
-    return await build_tools(enabled)
+    return await build_tools(enabled, user_token=ctx.token)
 
 
 async def _audit(
@@ -97,10 +97,13 @@ async def handle_mcp_message(
                 "inputSchema": t["inputSchema"],
             }
             for t in tools
+            if is_tool_allowed(ctx, t)
         ]
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": public}}
 
     if method == "resources/list":
+        if not (is_platform_admin(ctx) or "operator" in ctx.roles):
+            return {"jsonrpc": "2.0", "id": msg_id, "result": {"resources": []}}
         from am_mcp_hub.core.config import get_settings
         from am_mcp_hub.services.laptop_catalog import list_resources
 
@@ -114,6 +117,12 @@ async def handle_mcp_message(
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"resourceTemplates": []}}
 
     if method == "resources/read":
+        if not (is_platform_admin(ctx) or "operator" in ctx.roles):
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": -32003, "message": "Forbidden: insufficient role"},
+            }
         from am_mcp_hub.core.config import get_settings
         from am_mcp_hub.services.laptop_catalog import read_resource
 
@@ -218,6 +227,13 @@ async def handle_mcp_message(
                 "jsonrpc": "2.0",
                 "id": msg_id,
                 "error": {"code": -32601, "message": f"Unknown tool: {name}"},
+            }
+        if not is_tool_allowed(ctx, match):
+            await _audit(session, ctx, tool_name=str(name), ok=False, detail="forbidden")
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": -32003, "message": f"Forbidden: insufficient role or scope for {name}"},
             }
         try:
             result = await match["handler"](arguments if isinstance(arguments, dict) else {})
@@ -442,18 +458,12 @@ async def list_tools_rest(
 
 
 def _public_base(request: Request) -> str:
-    """URL clients should call back to (include ingress path prefix when set)."""
-    from am_mcp_hub.core.config import get_settings
-
-    configured = (get_settings().public_base_url or "").strip().rstrip("/")
-    if configured:
-        return configured
+    """URL Inspector's proxy (docker network) should call back to."""
     # Prefer docker service DNS for in-compose Inspector.
     forwarded = (request.headers.get("x-forwarded-host") or "").strip()
     if forwarded:
         proto = (request.headers.get("x-forwarded-proto") or "http").strip()
-        prefix = (request.headers.get("x-forwarded-prefix") or "").strip().rstrip("/")
-        return f"{proto}://{forwarded}{prefix}".rstrip("/")
+        return f"{proto}://{forwarded}".rstrip("/")
     host = (request.headers.get("host") or "").strip()
     if host.startswith("hub:") or host.startswith("127.0.0.1") or host.startswith("localhost"):
         return str(request.base_url).rstrip("/")

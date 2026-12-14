@@ -119,14 +119,24 @@ class KeycloakIdentityProvider(IIdentityProvider):
             "Accept": "application/json",
         }
         self._google_states: dict[str, dict[str, Any]] = {}
+        self._handoff_codes: dict[str, dict[str, Any]] = {}
         self.client = httpx.AsyncClient(
             timeout=self._session_timeout, verify=settings.verify_ssl
         )
+        raw_redirects = ",".join(
+            p for p in (settings.allowed_google_redirect_uris, settings.allowed_redirect_uris) if p
+        )
         self._allowed_redirect_uris = {
             uri.strip()
-            for uri in settings.allowed_google_redirect_uris.split(",")
+            for uri in raw_redirects.split(",")
             if uri.strip()
         }
+        self._allowed_idp_providers = {
+            p.strip().lower()
+            for p in settings.allowed_idp_providers.split(",")
+            if p.strip()
+        }
+        self._allowed_idp_providers.add(settings.google_idp_alias.strip().lower())
         if not self._allowed_redirect_uris:
             raise ValueError(
                 "ALLOWED_GOOGLE_REDIRECT_URIS is empty — set via Vault for this environment"
@@ -999,11 +1009,15 @@ class KeycloakIdentityProvider(IIdentityProvider):
         return await self._request_token(data)
 
     def _validate_redirect_uri(self, redirect_uri: str) -> None:
-        if redirect_uri not in self._allowed_redirect_uris:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Redirect URI is not allowed: {redirect_uri}",
-            )
+        if any(
+            redirect_uri == allowed or redirect_uri.startswith(f"{allowed.rstrip('/')}/")
+            for allowed in self._allowed_redirect_uris
+        ):
+            return
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Redirect URI is not allowed: {redirect_uri}",
+        )
 
     def _cleanup_expired_states(self) -> None:
         now = time.time()
@@ -1013,13 +1027,66 @@ class KeycloakIdentityProvider(IIdentityProvider):
         for key in expired_keys:
             self._google_states.pop(key, None)
 
-    async def build_google_auth_url(
+    def _resolve_idp_alias(self, provider_name: str) -> str:
+        alias = str(provider_name or "").strip().lower()
+        if not alias or alias not in self._allowed_idp_providers:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unsupported identity provider: {provider_name}",
+            )
+        return alias
+
+    def _cleanup_expired_handoffs(self) -> None:
+        now = time.time()
+        expired = [k for k, v in self._handoff_codes.items() if v.get("expires_at", 0) <= now]
+        for k in expired:
+            self._handoff_codes.pop(k, None)
+
+    async def mint_handoff(
         self,
+        *,
+        access_token: str,
+        refresh_token: str | None = None,
+        expires_in: int | None = None,
+        token_type: str = "Bearer",
+    ) -> dict[str, Any]:
+        self._cleanup_expired_handoffs()
+        ttl = int(self.settings.handoff_ttl_seconds)
+        code = secrets.token_urlsafe(32)
+        self._handoff_codes[code] = {
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "expires_in": expires_in if expires_in is not None else self.settings.service_token_ttl,
+            "token_type": token_type,
+            "expires_at": time.time() + ttl,
+        }
+        return {"handoff": code, "expires_in": max(0, ttl)}
+
+    async def exchange_handoff(self, code: str) -> dict[str, Any]:
+        entry = self._handoff_codes.pop(str(code or "").strip(), None)
+        if entry is None or entry.get("expires_at", 0) <= time.time():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired handoff code",
+            )
+        out: dict[str, Any] = {
+            "access_token": entry["access_token"],
+            "token_type": entry.get("token_type") or "Bearer",
+            "expires_in": entry.get("expires_in") or self.settings.service_token_ttl,
+        }
+        if entry.get("refresh_token"):
+            out["refresh_token"] = entry["refresh_token"]
+        return out
+
+    async def build_idp_auth_url(
+        self,
+        provider_name: str,
         redirect_uri: str,
         *,
         referral_code: str | None = None,
         device_id: str | None = None,
     ) -> dict[str, Any]:
+        alias = self._resolve_idp_alias(provider_name)
         self._validate_redirect_uri(redirect_uri)
         self._cleanup_expired_states()
         state = secrets.token_urlsafe(32)
@@ -1027,6 +1094,7 @@ class KeycloakIdentityProvider(IIdentityProvider):
         expires_at = time.time() + self.settings.google_state_ttl_seconds
         self._google_states[state] = {
             "nonce": nonce,
+            "provider": alias,
             "expires_at": expires_at,
             "referral_code": normalize_referral_code(referral_code),
             "device_id": normalize_optional_str(device_id),
@@ -1038,7 +1106,7 @@ class KeycloakIdentityProvider(IIdentityProvider):
             "scope": "openid profile email",
             "state": state,
             "nonce": nonce,
-            "kc_idp_hint": self.settings.google_idp_alias,
+            "kc_idp_hint": alias,
         }
         return {
             "auth_url": f"{self._auth_url}?{urlencode(query)}",
@@ -1046,8 +1114,9 @@ class KeycloakIdentityProvider(IIdentityProvider):
             "expires_in": self.settings.google_state_ttl_seconds,
         }
 
-    async def authenticate_google(
+    async def authenticate_idp(
         self,
+        provider_name: str,
         code: str,
         state: str,
         redirect_uri: str,
@@ -1055,15 +1124,15 @@ class KeycloakIdentityProvider(IIdentityProvider):
         referral_code: str | None = None,
         device_id: str | None = None,
     ) -> dict[str, Any]:
+        alias = self._resolve_idp_alias(provider_name)
         self._validate_redirect_uri(redirect_uri)
         self._cleanup_expired_states()
         state_entry = self._google_states.pop(state, None)
-        if state_entry is None:
+        if state_entry is None or state_entry.get("provider", alias) != alias:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid or expired Google auth state",
+                detail="Invalid or expired auth state",
             )
-        # Web OAuth via Keycloak broker — capture referral from state when present.
         stored_code = state_entry.get("referral_code") or normalize_referral_code(
             referral_code
         )
@@ -1084,8 +1153,40 @@ class KeycloakIdentityProvider(IIdentityProvider):
                 device_id=stored_device,
             )
         except Exception:
-            logger.exception("failed_broker_google_signup_capture")
+            logger.exception("failed_broker_idp_signup_capture")
         return tokens
+
+    async def build_google_auth_url(
+        self,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
+        return await self.build_idp_auth_url(
+            self.settings.google_idp_alias,
+            redirect_uri,
+            referral_code=referral_code,
+            device_id=device_id,
+        )
+
+    async def authenticate_google(
+        self,
+        code: str,
+        state: str,
+        redirect_uri: str,
+        *,
+        referral_code: str | None = None,
+        device_id: str | None = None,
+    ) -> dict[str, Any]:
+        return await self.authenticate_idp(
+            self.settings.google_idp_alias,
+            code,
+            state,
+            redirect_uri,
+            referral_code=referral_code,
+            device_id=device_id,
+        )
     async def authenticate_google_token(
         self,
         id_token: str,

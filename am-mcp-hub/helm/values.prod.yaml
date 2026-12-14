@@ -1,0 +1,42 @@
+# Production — am-mcp-hub
+environment: prod
+replicaCount: 1
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 256Mi
+
+vault:
+  enabled: false
+
+ingress:
+  enabled: true
+  className: "traefik"
+  annotations:
+    kubernetes.io/ingress.class: "traefik"
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: >-
+      am-apps-prod-global-cors@kubernetescrd
+  hosts:
+    - host: mcp.asrax.in
+      paths:
+        - path: /
+          pathType: Prefix
+
+env:
+  APP_ENV: production
+  LOG_LEVEL: INFO
+  HUB_DEV_BYPASS_AUTH: "0"
+  DATABASE_URL: "sqlite+aiosqlite:////tmp/mcp_hub.db"
+  IDENTITY_URL: "http://am-identity-prod.am-apps-prod.svc.cluster.local:8080"
+  DEFAULT_ORG_SLUG: asrax
+  LOCAL_CREDS_DIR: "/tmp/local-creds"
+  LAPTOP_ASRAX_DIR: "/tmp/laptop-asrax"
+  LAPTOP_AM_DIR: "/tmp/laptop-am"
+  PUBLIC_BASE_URL: "https://mcp.asrax.in"
+  HUB_UPSTREAM_SERVERS: >-
+    [{"slug":"mkt-agent","url":"http://am-mkt-agents-prod.am-agents-prod.svc.cluster.local:8160/mcp","prefix":"mkt","visibility":"subscriber","required_roles":["mkt_pro","operator","platform_admin"]},{"slug":"asrax-studio","url":"http://asrax-studio-prod.am-apps-prod.svc.cluster.local:8765/mcp","prefix":"studio","visibility":"subscriber","required_roles":["mkt_pro","operator","platform_admin"]},{"slug":"am-qa-agent","url":"http://am-qa-agents-prod.am-agents-prod.svc.cluster.local:8150/mcp","prefix":"qa","visibility":"internal","required_roles":["qa_operator","operator","platform_admin"]},{"slug":"am-mcp-server","url":"http://am-mcp-server-prod.am-agents-prod.svc.cluster.local:8080/sse","prefix":"core","visibility":"internal","required_roles":["operator","platform_admin"]},{"slug":"postiz","url":"http://postiz.am-apps-prod.svc.cluster.local:5000/mcp","prefix":"postiz","visibility":"subscriber","required_roles":["mkt_pro","operator","platform_admin"],"auth_mode":"bearer_env","auth_env":"POSTIZ_API_KEY"}]
