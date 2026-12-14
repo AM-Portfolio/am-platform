@@ -45,21 +45,23 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/am-portfolio/am-platform/am-mcp-hub
+      # Only main and develop publish, so a manual run elsewhere cannot overwrite their tags.
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
+        if: env.PUBLISH == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build, and push outside pull requests
+      - name: Build, and push from main or develop
         uses: docker/build-push-action@v6
         with:
           context: am-mcp-hub
-          push: ${{ github.event_name != 'pull_request' }}
+          push: ${{ env.PUBLISH == 'true' }}
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:${{ github.ref == 'refs/heads/main' && 'latest' || 'develop' }}
