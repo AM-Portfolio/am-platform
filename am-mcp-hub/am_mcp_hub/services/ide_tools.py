@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from am_mcp_hub.adapters.registry import is_tool_allowed
 from am_mcp_hub.api.mcp_router import _audit, _tools_for
 from am_mcp_hub.services.auth import AuthContext
 from am_mcp_hub.services.ide_bootstrap import tool_mutates
@@ -30,7 +31,7 @@ async def execute_ide_tool(
         )
 
     tools = await _tools_for(session, ctx)
-    match = next((t for t in tools if t["name"] == name), None)
+    match = next((t for t in tools if t["name"] == name and is_tool_allowed(ctx, t)), None)
     if match is None:
         await _audit(session, ctx, tool_name=name, ok=False, detail="unknown tool")
         raise HTTPException(status_code=403, detail=f"tool not allowed: {name}")

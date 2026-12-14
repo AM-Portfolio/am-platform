@@ -6,12 +6,13 @@ import json
 import re
 
 import httpx
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import HTMLResponse, StreamingResponse
 
 from am_mcp_hub.core.config import get_settings
+from am_mcp_hub.services.auth import require_google_access
 
-router = APIRouter(tags=["google-proxy"])
+router = APIRouter(tags=["google-proxy"], dependencies=[Depends(require_google_access)])
 
 _HOP = {
     "host",

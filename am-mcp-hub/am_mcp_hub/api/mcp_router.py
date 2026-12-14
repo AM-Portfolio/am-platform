@@ -167,6 +167,12 @@ async def handle_mcp_message(
         from am_mcp_hub.core.config import get_settings
         from am_mcp_hub.services.laptop_catalog import catalog_overview, get_skill
 
+        if not is_platform_admin(ctx):
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": -32003, "message": "Forbidden: insufficient role"},
+            }
         params = message.get("params") or {}
         name = str(params.get("name") or "").strip()
         args = params.get("arguments") or {}
@@ -453,6 +459,7 @@ async def list_tools_rest(
         "tools": [
             {"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"]}
             for t in tools
+            if is_tool_allowed(ctx, t)
         ]
     }
 

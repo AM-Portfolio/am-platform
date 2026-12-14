@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.core.database import get_db_session
-from am_mcp_hub.services.auth import AuthContext, require_auth
+from am_mcp_hub.services.auth import AuthContext, require_auth, require_roles
 from am_mcp_hub.services.ide_bootstrap import build_ide_bootstrap
 from am_mcp_hub.services.ide_chat import stream_ide_chat
 from am_mcp_hub.services.ide_prompt import build_ide_system_prompt
@@ -176,7 +176,8 @@ async def ide_bootstrap(
 @router.post("/chat", summary="Streaming IDE chat (SSE)")
 async def ide_chat(
     body: IdeChatRequest,
-    ctx: AuthContext = Depends(require_auth),
+    # Admin only: uses the platform model key and loads internal agent files into the prompt.
+    ctx: AuthContext = Depends(require_roles("admin")),
 ) -> StreamingResponse:
     settings = get_settings()
     messages = _messages_with_system(

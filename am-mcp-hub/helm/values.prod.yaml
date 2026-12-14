@@ -23,8 +23,17 @@ ingress:
       am-apps-prod-global-cors@kubernetescrd
   hosts:
     - host: mcp.asrax.in
+      # MCP, sign-in discovery and health only. The console UI and its REST API stay in-cluster.
       paths:
-        - path: /
+        - path: /mcp
+          pathType: Prefix
+        - path: /sse
+          pathType: Prefix
+        - path: /.well-known
+          pathType: Prefix
+        - path: /oauth
+          pathType: Prefix
+        - path: /health
           pathType: Prefix
 
 env:
