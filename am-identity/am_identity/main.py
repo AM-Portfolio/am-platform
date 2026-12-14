@@ -13,6 +13,7 @@ from am_identity.api.auth_router import router as auth_router
 from am_identity.api.bff_router import router as bff_router
 from am_identity.api.device_link_router import router as device_link_router
 from am_identity.api.internal_router import router as internal_router
+from am_identity.api.oauth_router import router as oauth_router
 from am_identity.api.step_up_router import router as step_up_router
 from am_identity.api.user_router import router as user_router
 from am_identity.api.web_otp_router import router as web_otp_router
@@ -87,6 +88,7 @@ async def health() -> dict[str, str]:
 
 
 app.include_router(auth_router)
+app.include_router(oauth_router)
 app.include_router(device_link_router)
 app.include_router(web_otp_router)
 app.include_router(step_up_router)
