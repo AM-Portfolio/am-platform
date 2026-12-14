@@ -38,7 +38,7 @@ def test_github_whoami_uses_env_token_without_args(tmp_path: Path, monkeypatch):
             settings={},
         )
     ]
-    tools = asyncio.get_event_loop().run_until_complete(build_tools(integrations))
+    tools = asyncio.run(build_tools(integrations))
     whoami = next(t for t in tools if t["name"] == "github_whoami")
 
     mock_resp = MagicMock()
@@ -51,7 +51,7 @@ def test_github_whoami_uses_env_token_without_args(tmp_path: Path, monkeypatch):
     mock_client.get.return_value = mock_resp
 
     with patch("am_mcp_hub.adapters.registry.httpx.AsyncClient", return_value=mock_client):
-        out = asyncio.get_event_loop().run_until_complete(whoami["handler"]({}))
+        out = asyncio.run(whoami["handler"]({}))
 
     assert out["ok"] is True
     assert out["body"]["login"] == "tester"
