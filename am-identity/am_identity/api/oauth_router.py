@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from am_identity.core.config import get_settings
 from am_identity.deps import get_identity_provider
-from am_identity.email.rate_limit import enforce_rate_limit
+from am_identity.email.rate_limit import enforce_limit, enforce_rate_limit, limit_ip
 from am_identity.providers.interface import IIdentityProvider
 from am_identity.services.downstream import (
     DownstreamKeycloak,
@@ -130,7 +130,7 @@ async def register_oauth_client(
     request: Request,
     store: OAuthStore = Depends(get_oauth_store),
 ) -> dict[str, Any]:
-    enforce_rate_limit(request, name="oauth-register", limit=10)
+    await enforce_rate_limit(request, name="oauth-register", limit=10)
     if not all(_redirect_allowed(uri) for uri in payload.redirect_uris):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -418,7 +418,7 @@ async def oauth_token(
     store: OAuthStore = Depends(get_oauth_store),
     keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
 ):
-    enforce_rate_limit(request, name="oauth-token", limit=30)
+    await enforce_rate_limit(request, name="oauth-token", limit=300)
 
     content_type = (request.headers.get("content-type") or "").lower()
     if "application/json" in content_type:
@@ -430,6 +430,13 @@ async def oauth_token(
 
     grant_type = str(payload.get("grant_type") or "")
     client_id = str(payload.get("client_id") or "")
+
+    connection = None
+    if grant_type == "refresh_token":
+        connection = await store.grant_id_for(str(payload.get("refresh_token") or ""))
+    await enforce_limit(
+        f"identity:oauth-token:{client_id[:200]}:{connection or limit_ip(request)}", limit=30
+    )
 
     if grant_type == "authorization_code":
         code = str(payload.get("code") or "")

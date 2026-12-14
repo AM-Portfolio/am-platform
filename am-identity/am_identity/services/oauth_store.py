@@ -157,6 +157,11 @@ class OAuthStore:
     async def _grant(self, grant_id: str) -> OAuthGrant | None:
         return await self.session.get(OAuthGrant, grant_id, populate_existing=True)
 
+    async def grant_id_for(self, refresh_token: str) -> str | None:
+        row = await self._token_row(refresh_token, "refresh")
+        await self.session.commit()
+        return row.grant_id if row else None
+
     async def rotate_refresh(
         self,
         refresh_token: str,

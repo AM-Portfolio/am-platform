@@ -82,6 +82,7 @@ class IdentitySettings(BaseSettings):
     mcp_token_encryption_key: str = Field(default="", alias="MCP_TOKEN_ENCRYPTION_KEY")
     mcp_token_pepper: str = Field(default="", alias="MCP_TOKEN_PEPPER")
     mcp_allowed_resources: str = Field(default="", alias="MCP_ALLOWED_RESOURCES")
+    redis_url: str = Field(default="", alias="REDIS_URL")
     mcp_client_id: str = Field(default="am-mcp", alias="MCP_CLIENT_ID")
     mcp_client_secret: str = Field(default="", alias="MCP_CLIENT_SECRET")
 

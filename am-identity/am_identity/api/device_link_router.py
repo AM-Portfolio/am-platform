@@ -54,7 +54,7 @@ async def _web_tokens_for_user(
 
 @router.post("/start", response_model=DeviceLinkStartResponse)
 async def start_device_link(payload: DeviceLinkStartRequest, request: Request) -> DeviceLinkStartResponse:
-    enforce_rate_limit(request, name="device-link-start", limit=10)
+    await enforce_rate_limit(request, name="device-link-start", limit=10)
     geo = geo_from_request(request)
     record = device_link_service.start(
         DeviceLinkStartInput(
@@ -84,7 +84,7 @@ async def device_link_status(
     response: Response,
     code_verifier: str,
 ) -> DeviceLinkStatusResponse:
-    enforce_rate_limit(
+    await enforce_rate_limit(
         request,
         name="device-link-status",
         key_suffix=device_link_id,
@@ -157,7 +157,7 @@ async def device_link_approve(
     context: AuthContext = Depends(require_auth_context()),
     provider: IIdentityProvider = Depends(get_identity_provider),
 ) -> DeviceLinkApproveResponse:
-    enforce_rate_limit(request, name="device-link-approve", limit=5)
+    await enforce_rate_limit(request, name="device-link-approve", limit=5)
     user = _bff_user_from_context(context)
     access_token, refresh_token, _expires_in = await _web_tokens_for_user(provider, user.sub)
     record = device_link_service.approve(

@@ -28,7 +28,7 @@ def client(monkeypatch, tmp_path, keycloak):
     )
     get_settings.cache_clear()
     database.reset()
-    rate_limit._limiter._hits.clear()
+    rate_limit.reset()
     app.dependency_overrides[get_identity_provider] = FakeProvider
     app.dependency_overrides[get_token_validator] = FakeValidator
     app.dependency_overrides[get_downstream_keycloak] = lambda: keycloak

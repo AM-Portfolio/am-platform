@@ -37,7 +37,7 @@ async def register_user(
     request: Request,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    enforce_rate_limit(request, name="register", limit=10)
+    await enforce_rate_limit(request, name="register", limit=10)
     return await provider.create_user(payload)
 
 
@@ -177,7 +177,7 @@ async def apple_token(
     request: Request,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    enforce_rate_limit(request, name="apple_token", limit=20)
+    await enforce_rate_limit(request, name="apple_token", limit=20)
     tokens = await provider.authenticate_apple_token(
         payload.id_token,
         given_name=payload.given_name,
@@ -209,7 +209,7 @@ async def password_reset(
     request: Request,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    enforce_rate_limit(request, name="password-reset", limit=5)
+    await enforce_rate_limit(request, name="password-reset", limit=5)
     # Always 202 to avoid email enumeration.
     await provider.send_password_reset_email(payload.email)
     return {"status": "accepted"}
@@ -236,7 +236,7 @@ async def resend_verify_email(
     request: Request,
     provider: IIdentityProvider = Depends(get_identity_provider),
 ):
-    enforce_rate_limit(request, name="verify-email-resend", limit=5)
+    await enforce_rate_limit(request, name="verify-email-resend", limit=5)
     # Always 202 to avoid email enumeration.
     users = await provider.list_users(email=payload.email, first=0, max_results=1)
     if users:

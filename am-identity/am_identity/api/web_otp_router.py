@@ -67,7 +67,7 @@ async def web_otp_send(
     provider: IIdentityProvider = Depends(get_identity_provider),
 ) -> WebOtpSendResponse:
     _require_web_user_agent(request)
-    enforce_rate_limit(request, name="web-otp-send", limit=10)
+    await enforce_rate_limit(request, name="web-otp-send", limit=10)
     session = await web_otp_service.send(
         channel=payload.channel,
         destination=payload.destination,

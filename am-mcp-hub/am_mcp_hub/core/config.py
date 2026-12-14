@@ -27,6 +27,8 @@ class HubSettings(BaseSettings):
     # Example: {"you@asrax.in":["platform_admin"],"dev@asrax.in":["env_writer:dev","viewer"]}
     hub_role_map: str = "{}"
 
+    redis_url: str = ""
+
     # This hub's own service account, used to check AI-tool tokens with am-identity.
     hub_client_id: str = "am-mcp-hub"
     hub_client_secret: str = ""

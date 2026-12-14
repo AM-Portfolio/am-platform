@@ -84,9 +84,19 @@ async def _ask_identity(token: str, resource: str) -> dict:
         raise McpCheckUnavailable(type(exc).__name__) from exc
 
 
+def _key(token: str, resource: str) -> str:
+    return hashlib.sha256(f"{resource}\n{token}".encode()).hexdigest()
+
+
+def is_known(token: str, resource: str) -> bool:
+    """True when this token passed its check within the last minute."""
+    cached = _cache.get(_key(token, resource))
+    return bool(cached and cached[0] > _now())
+
+
 async def verify_mcp_token(token: str, resource: str) -> VerifiedToken | None:
     """None means the token is not valid. Raises McpCheckUnavailable when unsure."""
-    key = hashlib.sha256(f"{resource}\n{token}".encode()).hexdigest()
+    key = _key(token, resource)
     cached = _cache.get(key)
     if cached and cached[0] > _now():
         return cached[1]

@@ -13,11 +13,13 @@ import httpx
 from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.core.database import get_db_session
 from am_mcp_hub.models.db import Organization, User
-from am_mcp_hub.services import mcp_tokens
+from am_mcp_hub.services import mcp_tokens, rate_limit
 
 ROLE_PLATFORM_ADMIN = "platform_admin"
 ROLE_VIEWER = "viewer"
 ENVS = ("dev", "preprod", "prod")
+USER_LIMIT = 120  # MCP calls a minute for one signed-in user
+BAD_CALL_LIMIT = 300  # calls a minute without a valid token from one address
 ALL_SCOPES = ("mcp:read", "mcp:create", "mcp:tools")
 
 
@@ -261,8 +263,38 @@ async def require_mcp_auth(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> AuthContext:
-    """For the MCP endpoint: AI-tool tokens, plus everything `require_auth` accepts."""
+    """For the MCP endpoint: AI-tool tokens and everything `require_auth` accepts, rate limited.
+
+    Signed-in calls are limited per user, because AI vendors call from shared addresses.
+    An address that keeps sending bad tokens stops costing an identity check.
+    """
     token = _bearer_token(request)
+    settings = get_settings()
+    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
+    limiter = rate_limit.get_limiter()
+    bad_calls = f"hub:noauth:{rate_limit.client_ip(request)}"
+    if not mcp_tokens.is_known(token, f"{base}/mcp"):
+        _refuse_if(await limiter.peek(bad_calls, BAD_CALL_LIMIT))
+    try:
+        ctx = await _mcp_context(request, session, token)
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            _refuse_if(await limiter.check(bad_calls, BAD_CALL_LIMIT))
+        raise
+    _refuse_if(await limiter.check(f"hub:user:{ctx.subject}", USER_LIMIT))
+    return ctx
+
+
+def _refuse_if(wait: int | None) -> None:
+    if wait:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again later.",
+            headers={"Retry-After": str(wait)},
+        )
+
+
+async def _mcp_context(request: Request, session: AsyncSession, token: str) -> AuthContext:
     if not token.startswith(mcp_tokens.PREFIX):
         return await resolve_auth(request, session)
 
