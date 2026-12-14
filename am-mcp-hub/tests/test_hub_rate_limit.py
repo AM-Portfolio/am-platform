@@ -107,12 +107,18 @@ def test_bad_tokens_are_limited_per_address_without_hurting_signed_in_users(clie
     assert ping(client, "amt_good").status_code == 200
 
 
-def test_over_the_limit_identity_is_no_longer_asked(client, identity):
+def test_junk_from_a_shared_address_never_locks_out_a_valid_caller(client, identity):
     for i in range(301):
         ping(client, f"amt_bad{i}")
-    asked = len(identity.verify_calls)
-    assert ping(client, "amt_another").status_code == 429
-    assert len(identity.verify_calls) == asked
+    identity.give("amt_fresh")  # not checked before, as after every 15-minute refresh
+    assert ping(client, "amt_fresh").status_code == 200
+    assert ping(client, "the-admin-token").status_code == 200
+
+
+def test_the_same_bad_token_costs_identity_one_check(client, identity):
+    codes = [ping(client, "amt_dead").status_code for _ in range(5)]
+    assert codes == [401] * 5
+    assert len(identity.verify_calls) == 1
 
 
 def test_calls_with_no_token_are_limited_too(client, identity):

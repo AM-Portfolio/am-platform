@@ -35,58 +35,42 @@ class SlidingWindowLimiter:
 
     async def check(self, key: str, limit: int, window: int = 60) -> int | None:
         """Count one hit. None means allowed, else the seconds to wait."""
-        return await self._run(key, limit, window, record=True)
-
-    async def peek(self, key: str, limit: int, window: int = 60) -> int | None:
-        """Like `check`, without counting a hit."""
-        return await self._run(key, limit, window, record=False)
-
-    async def _run(self, key: str, limit: int, window: int, *, record: bool) -> int | None:
         now = _now()
         if self._redis is not None:
             if now >= self._retry_at:
                 try:
-                    return await self._in_redis(key, limit, window, now, record)
+                    return await self._in_redis(key, limit, window, now)
                 except Exception as exc:  # noqa: BLE001
                     logger.error("Rate limit store unavailable: %s", type(exc).__name__)
                     self._retry_at = now + _RETRY_REDIS_AFTER
             limit = max(1, limit // 3)
-        return self._in_memory(key, limit, window, now, record)
+        return self._in_memory(key, limit, window, now)
 
-    async def _in_redis(
-        self, key: str, limit: int, window: int, now: float, record: bool
-    ) -> int | None:
+    async def _in_redis(self, key: str, limit: int, window: int, now: float) -> int | None:
         key = f"ratelimit:{key}"
         member = f"{now}:{uuid.uuid4().hex}"
         pipe = self._redis.pipeline(transaction=True)
         pipe.zremrangebyscore(key, 0, now - window)
-        if record:
-            pipe.zadd(key, {member: now})
+        pipe.zadd(key, {member: now})
         pipe.zcard(key)
         pipe.zrange(key, 0, 0, withscores=True)
         pipe.expire(key, window)
         results = await pipe.execute()
         count, oldest = results[-3], results[-2]
-        if (count <= limit) if record else (count < limit):
+        if count <= limit:
             return None
-        if record:
-            await self._redis.zrem(key, member)  # refused hits are not counted
-        return _wait(oldest[0][1] if oldest else now, window, now)
+        await self._redis.zrem(key, member)  # refused hits are not counted
+        return _wait(oldest[0][1], window, now)
 
-    def _in_memory(
-        self, key: str, limit: int, window: int, now: float, record: bool
-    ) -> int | None:
+    def _in_memory(self, key: str, limit: int, window: int, now: float) -> int | None:
         if len(self._local) >= _MAX_LOCAL_KEYS and key not in self._local:
             self._local.pop(next(iter(self._local)))
         hits = [t for t in self._local.get(key, []) if t > now - window]
-        refused = len(hits) >= limit
-        if record and not refused:
-            hits.append(now)
-        if hits:
-            self._local[key] = hits
-        else:
-            self._local.pop(key, None)
-        return _wait(hits[0], window, now) if refused else None
+        self._local[key] = hits
+        if len(hits) >= limit:
+            return _wait(hits[0], window, now)
+        hits.append(now)
+        return None
 
 
 def _wait(oldest: float, window: int, now: float) -> int:
@@ -167,9 +151,17 @@ async def enforce_rate_limit(
     limit: int,
     window_seconds: int = 60,
     key_suffix: str | None = None,
+    strict: bool = False,
 ) -> None:
-    """Limit by caller address."""
-    key = f"identity:{name}:{limit_ip(request)}"
+    """Limit by caller address.
+
+    `strict` routes believe only our own proxy. Login routes that existed before keep
+    today's address rule until TRUST_CLOUDFLARE is set (to 1 or 0): behind Cloudflare the
+    strict rule without that decision would make every user share one limit.
+    """
+    use_strict = strict or os.getenv("TRUST_CLOUDFLARE") is not None
+    address = limit_ip(request) if use_strict else client_ip(request)
+    key = f"identity:{name}:{address}"
     if key_suffix is not None:
-        key = f"identity:{name}:{key_suffix}:{limit_ip(request)}"
+        key = f"identity:{name}:{key_suffix}:{address}"
     await enforce_limit(key, limit=limit, window_seconds=window_seconds)

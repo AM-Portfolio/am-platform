@@ -16,10 +16,12 @@ logger = logging.getLogger(__name__)
 PREFIX = "amt_"
 _CACHE_TTL = 60
 _CACHE_SIZE = 2000
+_REFUSED_TTL = 30
 
 _transport: httpx.AsyncBaseTransport | None = None
 _cache: dict[str, tuple[float, "VerifiedToken"]] = {}
 _service_token: tuple[float, str] | None = None
+_refused: dict[str, float] = {}
 _now = time.monotonic
 
 
@@ -40,6 +42,7 @@ class VerifiedToken:
 def clear_cache() -> None:
     global _service_token
     _cache.clear()
+    _refused.clear()
     _service_token = None
 
 
@@ -88,12 +91,6 @@ def _key(token: str, resource: str) -> str:
     return hashlib.sha256(f"{resource}\n{token}".encode()).hexdigest()
 
 
-def is_known(token: str, resource: str) -> bool:
-    """True when this token passed its check within the last minute."""
-    cached = _cache.get(_key(token, resource))
-    return bool(cached and cached[0] > _now())
-
-
 async def verify_mcp_token(token: str, resource: str) -> VerifiedToken | None:
     """None means the token is not valid. Raises McpCheckUnavailable when unsure."""
     key = _key(token, resource)
@@ -101,6 +98,8 @@ async def verify_mcp_token(token: str, resource: str) -> VerifiedToken | None:
     if cached and cached[0] > _now():
         return cached[1]
     _cache.pop(key, None)
+    if _refused.get(key, 0) > _now():
+        return None
 
     try:
         body = await _ask_identity(token, resource)
@@ -108,6 +107,9 @@ async def verify_mcp_token(token: str, resource: str) -> VerifiedToken | None:
         logger.error("MCP token check unavailable: %s", exc)
         raise
     if not body.get("active"):
+        if len(_refused) >= _CACHE_SIZE:
+            _refused.pop(next(iter(_refused)))
+        _refused[key] = _now() + _REFUSED_TTL
         return None
 
     verified = VerifiedToken(

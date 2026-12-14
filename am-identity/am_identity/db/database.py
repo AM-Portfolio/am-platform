@@ -41,11 +41,16 @@ def missing_settings() -> list[str]:
     return [name for name, value in values.items() if not value.strip()]
 
 
+def connect_args(url: str) -> dict:
+    """Give up quickly on an unreachable Postgres: login requests may be waiting."""
+    return {"timeout": 3, "command_timeout": 5} if url.startswith("postgresql") else {}
+
+
 def make_engine(url: str) -> AsyncEngine:
     if url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
     if not url.startswith("sqlite"):
-        return create_async_engine(url, pool_pre_ping=True)
+        return create_async_engine(url, pool_pre_ping=True, connect_args=connect_args(url))
     options = {"poolclass": StaticPool} if url.endswith("://") else {}
     return create_async_engine(url, **options).execution_options(
         schema_translate_map={SCHEMA: None}

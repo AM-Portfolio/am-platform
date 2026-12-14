@@ -55,6 +55,9 @@ class FakeKeycloak:
         self.failure: Exception | None = None
         self.delay = 0.0
         self.refreshes = 0
+        self.rotates = True
+        self.live: set[str] = set()
+        self.issued = 0
         self.revoked: list[str] = []
 
     def authorize_url(self, *, state: str, redirect_uri: str) -> str:
@@ -67,6 +70,9 @@ class FakeKeycloak:
         await asyncio.sleep(self.delay)
         if self.failure:
             raise self.failure
+        if self.rotates and refresh_token not in self.live:
+            raise SessionEnded()  # an old token ends the session, as Keycloak does
+        self.live.discard(refresh_token)
         self.refreshes += 1
         return self._tokens()
 
@@ -74,9 +80,11 @@ class FakeKeycloak:
         self.revoked.append(refresh_token)
 
     def _tokens(self) -> dict:
+        self.issued += 1
+        self.live.add(f"kc-refresh-{self.issued}")
         return {
             "access_token": f"kc-{self.signs_in_as}",
-            "refresh_token": f"kc-refresh-{self.refreshes}",
+            "refresh_token": f"kc-refresh-{self.issued}",
             "expires_in": 3600,
         }
 

@@ -14,6 +14,9 @@ from am_identity.services.secret_box import SecretBox
 
 logger = logging.getLogger(__name__)
 
+_RETRY_AFTER = 30
+_now = time.time
+
 
 class MemoryHandoffs:
     """One process only. Used when the shared database is not available."""
@@ -42,9 +45,10 @@ class SharedHandoffs:
 
     def __init__(self) -> None:
         self._memory = MemoryHandoffs()
+        self._retry_at = 0.0
 
     async def _run(self, operation):
-        if database.missing_settings():
+        if database.missing_settings() or _now() < self._retry_at:
             return None
         settings = get_settings()
         key, pepper = settings.mcp_token_encryption_key, settings.mcp_token_pepper
@@ -57,6 +61,7 @@ class SharedHandoffs:
                 return await operation(OAuthStore(session, SecretBox(key), pepper))
         except Exception as exc:  # noqa: BLE001 - login keeps working
             logger.error("Shared handoff storage failed: %s", type(exc).__name__)
+            self._retry_at = _now() + _RETRY_AFTER
             return None
 
     async def put(self, payload: dict[str, Any], ttl: int) -> str:

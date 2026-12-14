@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import pytest
 
+from am_identity.main import app
+from am_platform_security import get_token_validator
+
 from conftest_mcp import client, keycloak  # noqa: F401
 from mcp_fakes import (
+    FakeValidator,
     authorize,
     connect,
     decide,
@@ -147,3 +151,16 @@ def test_account_changes_disconnect_tools(client, issued, sign_in_as, path, body
     response = client.post(path, json=body)
     assert response.status_code == 200, response.text
     assert again(client, issued).json()["error"] == "invalid_grant"
+
+
+class BrokenKeys:
+    def validate(self, token: str, **_):
+        raise RuntimeError("signing keys not reachable")
+
+
+def test_refresh_survives_a_token_that_cannot_be_checked_once(client, issued, keycloak):
+    app.dependency_overrides[get_token_validator] = BrokenKeys
+    assert again(client, issued).status_code == 503
+    app.dependency_overrides[get_token_validator] = FakeValidator
+    assert again(client, issued).status_code == 200
+    assert keycloak.refreshes == 2

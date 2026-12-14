@@ -266,15 +266,11 @@ async def require_mcp_auth(
     """For the MCP endpoint: AI-tool tokens and everything `require_auth` accepts, rate limited.
 
     Signed-in calls are limited per user, because AI vendors call from shared addresses.
-    An address that keeps sending bad tokens stops costing an identity check.
+    The address limit counts failed calls only, so junk can never lock out a valid caller.
     """
     token = _bearer_token(request)
-    settings = get_settings()
-    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
     limiter = rate_limit.get_limiter()
     bad_calls = f"hub:noauth:{rate_limit.client_ip(request)}"
-    if not mcp_tokens.is_known(token, f"{base}/mcp"):
-        _refuse_if(await limiter.peek(bad_calls, BAD_CALL_LIMIT))
     try:
         ctx = await _mcp_context(request, session, token)
     except HTTPException as exc:

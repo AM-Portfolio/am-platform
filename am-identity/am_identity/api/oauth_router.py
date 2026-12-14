@@ -130,7 +130,7 @@ async def register_oauth_client(
     request: Request,
     store: OAuthStore = Depends(get_oauth_store),
 ) -> dict[str, Any]:
-    await enforce_rate_limit(request, name="oauth-register", limit=10)
+    await enforce_rate_limit(request, name="oauth-register", limit=10, strict=True)
     if not all(_redirect_allowed(uri) for uri in payload.redirect_uris):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -418,7 +418,7 @@ async def oauth_token(
     store: OAuthStore = Depends(get_oauth_store),
     keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
 ):
-    await enforce_rate_limit(request, name="oauth-token", limit=300)
+    await enforce_rate_limit(request, name="oauth-token", limit=300, strict=True)
 
     content_type = (request.headers.get("content-type") or "").lower()
     if "application/json" in content_type:

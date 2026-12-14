@@ -21,6 +21,14 @@ class KeycloakUnavailable(Exception):
     """Anything else. The grant stays, the caller may retry."""
 
 
+class TokensUnchecked(KeycloakUnavailable):
+    """Keycloak refreshed, but the result could not be checked. The new tokens must be kept."""
+
+    def __init__(self, tokens: dict[str, Any]) -> None:
+        super().__init__("token not verifiable")
+        self.tokens = tokens
+
+
 class DownstreamKeycloak:
     def __init__(
         self, settings: IdentitySettings, transport: httpx.AsyncBaseTransport | None = None
@@ -92,7 +100,7 @@ def renew_with(keycloak, validator, run_blocking):
         try:
             context = await run_blocking(validator.validate, tokens["access_token"])
         except Exception as exc:  # noqa: BLE001 - cannot check it: retry later
-            raise KeycloakUnavailable("token not verifiable") from exc
+            raise TokensUnchecked(tokens) from exc
         return {**tokens, "roles": context.roles, "email": context.claims.get("email")}
 
     return renew

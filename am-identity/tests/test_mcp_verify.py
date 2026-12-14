@@ -128,3 +128,18 @@ def test_tool_refresh_and_verify_never_reach_keycloak_together(client, issued, k
         second = pool.submit(refresh, client, issued["client_id"], issued["refresh_token"])
         assert first.result().json()["active"] and second.result().status_code == 200
     assert keycloak.refreshes == 1
+
+
+def test_unchecked_downstream_token_is_not_handed_out(client, issued, keycloak):
+    class Broken(Callers):
+        def validate(self, token: str, **kwargs) -> AuthContext:
+            if token.startswith("kc-"):
+                raise RuntimeError("signing keys not reachable")
+            return super().validate(token, **kwargs)
+
+    change(client, OAuthGrant, downstream_expires_at=0)
+    app.dependency_overrides[get_token_validator] = Broken
+    assert verify(client, issued["access_token"]).status_code == 503
+    app.dependency_overrides[get_token_validator] = Callers
+    assert verify(client, issued["access_token"]).json()["active"] is True
+    assert keycloak.refreshes == 2

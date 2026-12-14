@@ -12,7 +12,7 @@ import am_identity
 from am_identity.email import rate_limit
 from am_identity.email.rate_limit import SlidingWindowLimiter, limit_ip as client_ip
 from conftest_mcp import client, keycloak  # noqa: F401
-from mcp_fakes import connect, refresh, register
+from mcp_fakes import FakeProvider, connect, refresh, register
 
 class FakeRedis:
     """The sorted-set commands the limiter uses, shared by every limiter given this object."""
@@ -160,3 +160,44 @@ def test_every_limit_call_is_awaited():
                 calls.append((path, node.lineno, node.col_offset))
     assert len(calls) >= 10
     assert [c for c in calls if c not in awaited] == []
+
+
+async def _send_reset(self, email: str) -> None:
+    return None
+
+
+FakeProvider.send_password_reset_email = _send_reset
+
+
+def reset_password(client, user_ip: str):
+    return client.post(
+        "/auth/password-reset",
+        json={"email": "someone@example.com"},
+        headers={"cf-connecting-ip": user_ip},
+    )
+
+
+def test_login_limits_stay_per_user_until_cloudflare_trust_is_decided(client, monkeypatch):
+    """Behind one proxy, two people must not share a password-reset limit."""
+    monkeypatch.delenv("TRUST_CLOUDFLARE", raising=False)
+    first = [reset_password(client, "203.0.113.1").status_code for _ in range(6)]
+    assert first[-1] == 429
+    assert reset_password(client, "203.0.113.2").status_code == 202
+
+
+def test_login_limits_use_the_strict_rule_once_decided(client, monkeypatch):
+    monkeypatch.setenv("TRUST_CLOUDFLARE", "0")
+    codes = [reset_password(client, f"203.0.113.{i}").status_code for i in range(6)]
+    assert codes[-1] == 429
+
+
+def test_tool_registration_always_uses_the_strict_rule(client, monkeypatch):
+    monkeypatch.delenv("TRUST_CLOUDFLARE", raising=False)
+    body = {"client_name": "x", "redirect_uris": ["http://127.0.0.1:1/cb"]}
+    codes = [
+        client.post(
+            "/oauth/register", json=body, headers={"cf-connecting-ip": f"203.0.113.{i}"}
+        ).status_code
+        for i in range(11)
+    ]
+    assert codes[-1] == 429

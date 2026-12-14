@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from am_identity.core.config import get_settings
 from am_identity.db import database
 from am_identity.db.models import OAuthClient, OAuthGrant, OAuthPending, OAuthToken
-from am_identity.services.downstream import KeycloakUnavailable, SessionEnded
+from am_identity.services.downstream import KeycloakUnavailable, SessionEnded, TokensUnchecked
 from am_identity.services.secret_box import SecretBox
 
 logger = logging.getLogger(__name__)
@@ -231,7 +231,9 @@ class OAuthStore:
             if first_seen is None:
                 first_seen = grant.downstream_refresh
             elif grant.downstream_refresh != first_seen:
-                return grant  # another request refreshed it while we waited
+                if grant.downstream_expires_at > time.time():
+                    return grant  # another request refreshed it while we waited
+                first_seen = grant.downstream_refresh  # refreshed but never checked
             now = time.time()
             claim = await self.session.execute(
                 update(OAuthGrant)
@@ -255,6 +257,15 @@ class OAuthStore:
         except SessionEnded:
             await self._end_grant(grant)
             return None
+        except TokensUnchecked as exc:
+            # Keycloak has already replaced the old refresh token. Keep the new one, but
+            # hand nothing out until a later refresh can be checked.
+            grant = await self._grant(grant_id)
+            self._keep_downstream(grant, exc.tokens)
+            grant.downstream_expires_at = 0.0
+            grant.renewing_at = None
+            await self.session.commit()
+            raise
         except BaseException:
             grant = await self._grant(grant_id)
             grant.renewing_at = None
