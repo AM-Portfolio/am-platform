@@ -61,3 +61,5 @@ class OAuthToken(Base):
     kind: Mapped[str] = mapped_column(String(16))
     expires_at: Mapped[float] = mapped_column(Float)
     used_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Set while one refresh is in progress, so a second cannot reach Keycloak.
+    claimed_at: Mapped[float | None] = mapped_column(Float, nullable=True)

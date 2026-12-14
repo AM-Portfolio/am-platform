@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 import httpx
 from pydantic import BaseModel, Field
 
@@ -21,7 +21,13 @@ from am_identity.core.config import get_settings
 from am_identity.deps import get_identity_provider
 from am_identity.email.rate_limit import enforce_rate_limit
 from am_identity.providers.interface import IIdentityProvider
-from am_identity.services.oauth_store import OAuthStore, get_oauth_store
+from am_identity.services.downstream import (
+    DownstreamKeycloak,
+    KeycloakUnavailable,
+    SessionEnded,
+    get_downstream_keycloak,
+)
+from am_identity.services.oauth_store import OAuthStore, TokenPair, get_oauth_store
 from am_platform_security import (
     AuthContext,
     TokenValidator,
@@ -34,7 +40,6 @@ logger = logging.getLogger(__name__)
 
 _CODE_TTL_SECONDS = 300
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
-_USER_GRANTS: dict[str, set[str]] = {}
 
 _TIER_SCOPES = {
     "read": "openid profile mcp:read",
@@ -269,7 +274,6 @@ async def oauth_authorize(
             "user_id": context.subject,
             "email": str(context.claims.get("email") or ""),
             "roles": context.roles,
-            "tokens": tokens,
         },
         ttl=_CODE_TTL_SECONDS,
     )
@@ -301,7 +305,9 @@ async def get_oauth_consent_session(
 @router.post("/oauth/authorize/consent")
 async def oauth_authorize_consent(
     payload: OAuthConsentDecisionRequest,
+    request: Request,
     store: OAuthStore = Depends(get_oauth_store),
+    keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
 ) -> dict[str, str]:
     entry = await store.take_pending("consent", payload.consent_token)
     if not entry:
@@ -310,34 +316,107 @@ async def oauth_authorize_consent(
             detail="Consent session expired; please restart authorization",
         )
 
-    redirect_uri = entry["redirect_uri"]
-    state = entry["state"]
-    sep = "&" if "?" in redirect_uri else "?"
-
     if payload.decision != "allow":
-        err_params = {"error": "access_denied"}
-        if state:
-            err_params["state"] = state
-        return {"redirect_url": f"{redirect_uri}{sep}{urlencode(err_params)}"}
+        return {"redirect_url": _back_to_tool(entry, error="access_denied")}
 
     granted_scope = _TIER_SCOPES.get(payload.access_tier, _TIER_SCOPES["read"])
-    auth_code = await store.put_pending(
-        "code", {**entry, "scope": granted_scope}, ttl=_CODE_TTL_SECONDS
+    state = await store.put_pending(
+        "keycloak", {**entry, "scope": granted_scope}, ttl=_CODE_TTL_SECONDS
     )
-    _USER_GRANTS.setdefault(entry["user_id"], set()).add(entry["client_id"])
+    return {
+        "redirect_url": keycloak.authorize_url(
+            state=state, redirect_uri=_keycloak_callback(request)
+        )
+    }
 
-    callback_params = {"code": auth_code}
-    if state:
-        callback_params["state"] = state
-    return {"redirect_url": f"{redirect_uri}{sep}{urlencode(callback_params)}"}
+
+def _keycloak_callback(request: Request) -> str:
+    return f"{_public_identity_base(request)}/oauth/keycloak/callback"
+
+
+def _back_to_tool(entry: dict[str, Any], **params: str) -> str:
+    if entry["state"]:
+        params["state"] = entry["state"]
+    redirect_uri = entry["redirect_uri"]
+    sep = "&" if "?" in redirect_uri else "?"
+    return f"{redirect_uri}{sep}{urlencode(params)}"
+
+
+@router.get("/oauth/keycloak/callback")
+async def oauth_keycloak_callback(
+    request: Request,
+    state: str = Query(...),
+    code: str | None = Query(None),
+    validator: TokenValidator = Depends(get_token_validator),
+    store: OAuthStore = Depends(get_oauth_store),
+    keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
+):
+    """The user signed in at Keycloak for the tool. Now the tool gets its code."""
+    entry = await store.take_pending("keycloak", state)
+    if not entry:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Sign-in expired; please restart from your tool",
+        )
+
+    def send(**params: str) -> RedirectResponse:
+        return RedirectResponse(_back_to_tool(entry, **params), status_code=status.HTTP_302_FOUND)
+
+    if not code:
+        return send(error="access_denied")
+    try:
+        tokens = await keycloak.exchange_code(code, _keycloak_callback(request))
+        context = await run_in_threadpool(validator.validate, tokens["access_token"])
+    except SessionEnded:
+        return send(error="access_denied")
+    except (KeycloakUnavailable, HTTPException):
+        return send(error="temporarily_unavailable")
+    if context.subject != entry["user_id"]:
+        await keycloak.revoke(tokens["refresh_token"])
+        return send(error="access_denied")
+
+    auth_code = await store.put_pending(
+        "code",
+        {
+            **entry,
+            "roles": context.roles,
+            "downstream": {
+                key: tokens.get(key) for key in ("access_token", "refresh_token", "expires_in")
+            },
+        },
+        ttl=_CODE_TTL_SECONDS,
+    )
+    return send(code=auth_code)
+
+
+def _token_error(error: str, description: str, code: int = 400) -> JSONResponse:
+    return JSONResponse(
+        {"error": error, "error_description": description},
+        status_code=code,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _token_response(pair: TokenPair) -> JSONResponse:
+    return JSONResponse(
+        {
+            "access_token": pair.access_token,
+            "refresh_token": pair.refresh_token,
+            "token_type": "Bearer",
+            "expires_in": pair.expires_in,
+            "scope": pair.scope,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/oauth/token")
 async def oauth_token(
     request: Request,
-    provider: IIdentityProvider = Depends(get_identity_provider),
+    validator: TokenValidator = Depends(get_token_validator),
     store: OAuthStore = Depends(get_oauth_store),
-) -> dict[str, Any]:
+    keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
+):
     enforce_rate_limit(request, name="oauth-token", limit=30)
 
     content_type = (request.headers.get("content-type") or "").lower()
@@ -349,61 +428,55 @@ async def oauth_token(
         payload = {k: v[0] for k, v in parsed.items() if v}
 
     grant_type = str(payload.get("grant_type") or "")
-    code = payload.get("code")
-    redirect_uri = payload.get("redirect_uri")
-    client_id = payload.get("client_id")
-    code_verifier = payload.get("code_verifier")
-    refresh_token = payload.get("refresh_token")
+    client_id = str(payload.get("client_id") or "")
 
     if grant_type == "authorization_code":
-        if not code or not redirect_uri or not client_id or not code_verifier:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Missing authorization_code parameters",
-            )
-        entry = await store.take_pending("code", str(code))
+        code = str(payload.get("code") or "")
+        redirect_uri = payload.get("redirect_uri")
+        verifier = str(payload.get("code_verifier") or "")
+        if not (code and redirect_uri and client_id and verifier):
+            return _token_error("invalid_request", "Missing authorization_code parameters")
+        entry = await store.take_pending("code", code)
         if (
             not entry
             or entry["client_id"] != client_id
             or entry["redirect_uri"] != redirect_uri
-            or not _verify_pkce_s256(code_verifier, entry["code_challenge"])
+            or not _verify_pkce_s256(verifier, entry["code_challenge"])
         ):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid authorization code or PKCE verifier",
-            )
-        tokens = entry["tokens"]
-        return {
-            "access_token": tokens.get("access_token"),
-            "refresh_token": tokens.get("refresh_token"),
-            "token_type": "Bearer",
-            "expires_in": tokens.get("expires_in", 3600),
-            "scope": entry["scope"],
-        }
+            return _token_error("invalid_grant", "Invalid authorization code or PKCE verifier")
+        grant = await store.create_grant(
+            user_id=entry["user_id"],
+            client_id=client_id,
+            email=entry["email"],
+            roles=entry["roles"],
+            scope=entry["scope"],
+            audience=entry["resource"],
+            downstream=entry["downstream"],
+        )
+        return _token_response(await store.issue_tokens(grant))
 
     if grant_type == "refresh_token":
-        if not refresh_token:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Missing refresh_token",
-            )
-        refreshed = await provider.refresh_token(refresh_token)
-        refreshed_data = (
-            refreshed.model_dump()
-            if hasattr(refreshed, "model_dump")
-            else dict(refreshed)
-        )
-        return {
-            "access_token": refreshed_data.get("access_token"),
-            "refresh_token": refreshed_data.get("refresh_token", refresh_token),
-            "token_type": "Bearer",
-            "expires_in": refreshed_data.get("expires_in", 3600),
-        }
+        refresh_token = str(payload.get("refresh_token") or "")
+        if not (refresh_token and client_id):
+            return _token_error("invalid_request", "refresh_token and client_id are required")
 
-    raise HTTPException(
-        status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Unsupported grant_type",
-    )
+        async def renew(downstream_refresh: str) -> dict[str, Any]:
+            tokens = await keycloak.refresh(downstream_refresh)
+            try:
+                context = await run_in_threadpool(validator.validate, tokens["access_token"])
+            except HTTPException as exc:
+                raise KeycloakUnavailable("token not verifiable") from exc
+            return {**tokens, "roles": context.roles}
+
+        try:
+            pair = await store.rotate_refresh(refresh_token, client_id, renew)
+        except KeycloakUnavailable:
+            return _token_error("temporarily_unavailable", "Try again shortly", 503)
+        if not pair:
+            return _token_error("invalid_grant", "Refresh token is no longer valid")
+        return _token_response(pair)
+
+    return _token_error("unsupported_grant_type", "Unsupported grant_type")
 
 
 @router.get("/users/me/oauth-clients")
@@ -411,17 +484,17 @@ async def list_user_oauth_clients(
     context: AuthContext = Depends(require_auth_context()),
     store: OAuthStore = Depends(get_oauth_store),
 ) -> dict[str, Any]:
-    ids = _USER_GRANTS.get(context.subject, set())
-    records = [await store.get_client(cid) for cid in ids]
+    records = [await store.get_client(cid) for cid in await store.list_client_ids(context.subject)]
     return {"clients": [r for r in records if r]}
 
 
-@router.delete("/users/me/oauth-clients/{client_id}")
+@router.delete("/users/me/oauth-clients/{client_id:path}")
 async def revoke_user_oauth_client(
     client_id: str,
     context: AuthContext = Depends(require_auth_context()),
+    store: OAuthStore = Depends(get_oauth_store),
+    keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
 ) -> dict[str, Any]:
-    ids = _USER_GRANTS.get(context.subject)
-    if ids:
-        ids.discard(client_id)
+    for refresh_token in await store.revoke(user_id=context.subject, client_id=client_id):
+        await keycloak.revoke(refresh_token)
     return {"revoked": True, "client_id": client_id}

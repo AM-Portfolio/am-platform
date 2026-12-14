@@ -8,21 +8,35 @@ import json
 import logging
 import secrets
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
 from cryptography.fernet import Fernet
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from am_identity.core.config import get_settings
 from am_identity.db import database
-from am_identity.db.models import OAuthClient, OAuthPending
+from am_identity.db.models import OAuthClient, OAuthGrant, OAuthPending, OAuthToken
+from am_identity.services.downstream import SessionEnded
 from am_identity.services.secret_box import SecretBox
 
 logger = logging.getLogger(__name__)
+
+ACCESS_TTL = 900
+REFRESH_TTL = 30 * 24 * 3600
+_CLAIM_TTL = 60
+
+
+@dataclass(frozen=True)
+class TokenPair:
+    access_token: str
+    refresh_token: str
+    scope: str
+    expires_in: int = ACCESS_TTL
 
 
 class OAuthStore:
@@ -84,6 +98,168 @@ class OAuthStore:
         blob = result.scalar_one_or_none()
         await self.session.commit()
         return self.box.open(blob) if blob else None
+
+    # ---- grants and tool tokens -------------------------------------------------
+
+    async def create_grant(
+        self,
+        *,
+        user_id: str,
+        client_id: str,
+        email: str,
+        roles: list[str],
+        scope: str,
+        audience: str,
+        downstream: dict[str, Any],
+    ) -> OAuthGrant:
+        now = time.time()
+        grant = OAuthGrant(
+            id=secrets.token_urlsafe(24),
+            user_id=user_id,
+            client_id=client_id,
+            email=email.strip().lower(),
+            roles=json.dumps(roles),
+            scope=scope,
+            audience=audience,
+            downstream_refresh="",
+            created_at=now,
+            last_used_at=now,
+        )
+        self._keep_downstream(grant, downstream)
+        self.session.add(grant)
+        await self.session.commit()
+        return grant
+
+    def _keep_downstream(self, grant: OAuthGrant, downstream: dict[str, Any]) -> None:
+        grant.downstream_refresh = self.box.seal({"token": downstream["refresh_token"]})
+        grant.downstream_access = self.box.seal({"token": downstream["access_token"]})
+        grant.downstream_expires_at = time.time() + int(downstream.get("expires_in") or 0)
+
+    async def issue_tokens(self, grant: OAuthGrant) -> TokenPair:
+        now = time.time()
+        access = "amt_" + secrets.token_urlsafe(32)
+        refresh = "amr_" + secrets.token_urlsafe(32)
+        for token, kind, ttl in ((access, "access", ACCESS_TTL), (refresh, "refresh", REFRESH_TTL)):
+            self.session.add(
+                OAuthToken(
+                    token_hash=self.hash(token), grant_id=grant.id, kind=kind, expires_at=now + ttl
+                )
+            )
+        await self.session.commit()
+        return TokenPair(access_token=access, refresh_token=refresh, scope=grant.scope)
+
+    async def _token_row(self, token: str, kind: str) -> OAuthToken | None:
+        row = await self.session.get(OAuthToken, self.hash(token), populate_existing=True)
+        return row if row and row.kind == kind else None
+
+    async def _grant(self, grant_id: str) -> OAuthGrant | None:
+        return await self.session.get(OAuthGrant, grant_id, populate_existing=True)
+
+    async def rotate_refresh(
+        self,
+        refresh_token: str,
+        client_id: str,
+        renew: Callable[[str], Awaitable[dict[str, Any]]],
+    ) -> TokenPair | None:
+        """Swap a refresh token for a new pair. None means `invalid_grant`.
+
+        `renew` refreshes the tool's Keycloak session. If it raises anything other than
+        SessionEnded, the token stays usable and the error reaches the caller.
+        """
+        row = await self._token_row(refresh_token, "refresh")
+        grant = await self._grant(row.grant_id) if row else None
+        if not grant or grant.client_id != client_id or grant.revoked_at:
+            await self.session.commit()
+            return None
+        if row.used_at:  # someone kept a copy of an old token
+            await self._end_grant(grant)
+            return None
+        now = time.time()
+        token_hash = row.token_hash
+        claim = await self.session.execute(
+            update(OAuthToken)
+            .where(
+                OAuthToken.token_hash == token_hash,
+                OAuthToken.used_at.is_(None),
+                OAuthToken.expires_at > now,
+                or_(OAuthToken.claimed_at.is_(None), OAuthToken.claimed_at < now - _CLAIM_TTL),
+            )
+            .values(claimed_at=now)
+        )
+        await self.session.commit()
+        if claim.rowcount != 1:
+            return None
+        try:
+            downstream = await renew(self.box.open(grant.downstream_refresh)["token"])
+        except SessionEnded:
+            await self._end_grant(grant)
+            return None
+        except BaseException:
+            await self._set_token(token_hash, claimed_at=None)
+            raise
+        grant = await self._grant(grant.id)
+        if not grant or grant.revoked_at:  # disconnected while we were asking Keycloak
+            await self.session.commit()
+            return None
+        self._keep_downstream(grant, downstream)
+        if "roles" in downstream:
+            grant.roles = json.dumps(downstream["roles"])
+        grant.last_used_at = time.time()
+        await self._set_token(token_hash, used_at=time.time())
+        return await self.issue_tokens(grant)
+
+    async def _set_token(self, token_hash: str, **values: Any) -> None:
+        await self.session.execute(
+            update(OAuthToken).where(OAuthToken.token_hash == token_hash).values(**values)
+        )
+        await self.session.commit()
+
+    async def _end_grant(self, grant: OAuthGrant) -> None:
+        grant.revoked_at = time.time()
+        await self.session.commit()
+
+    async def find_grant_by_access(self, token: str) -> OAuthGrant | None:
+        row = await self._token_row(token, "access")
+        grant = None
+        if row and row.expires_at > time.time():
+            grant = await self._grant(row.grant_id)
+        if grant and grant.revoked_at:
+            grant = None
+        if grant:
+            grant.last_used_at = time.time()
+        await self.session.commit()
+        return grant
+
+    async def list_client_ids(self, user_id: str) -> list[str]:
+        result = await self.session.execute(
+            select(OAuthGrant.client_id)
+            .where(OAuthGrant.user_id == user_id, OAuthGrant.revoked_at.is_(None))
+            .distinct()
+        )
+        ids = list(result.scalars())
+        await self.session.commit()
+        return ids
+
+    async def revoke(
+        self, *, user_id: str | None = None, email: str | None = None, client_id: str | None = None
+    ) -> list[str]:
+        """End a user's grants. Returns their Keycloak refresh tokens so they can be ended too."""
+        if not (user_id or email):
+            raise ValueError("revoke needs a user")
+        conditions = [OAuthGrant.revoked_at.is_(None)]
+        if user_id:
+            conditions.append(OAuthGrant.user_id == user_id)
+        if email:
+            conditions.append(func.lower(OAuthGrant.email) == email.strip().lower())
+        if client_id:
+            conditions.append(OAuthGrant.client_id == client_id)
+        result = await self.session.execute(select(OAuthGrant).where(*conditions))
+        tokens = []
+        for grant in result.scalars():
+            grant.revoked_at = time.time()
+            tokens.append(self.box.open(grant.downstream_refresh)["token"])
+        await self.session.commit()
+        return tokens
 
 
 @lru_cache(maxsize=1)

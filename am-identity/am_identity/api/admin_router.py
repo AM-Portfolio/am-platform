@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from am_identity.services.tool_access import ToolAccess, get_tool_access
 from am_identity.deps import get_identity_provider
 from am_identity.providers.interface import IIdentityProvider
 from am_identity.schemas.admin import (
@@ -156,8 +157,10 @@ async def logout_user(
     user_id: str,
     _: AuthContext = Depends(_ADMIN_GUARD),
     provider: IIdentityProvider = Depends(get_identity_provider),
+    tools: ToolAccess = Depends(get_tool_access),
 ):
     await provider.logout_user_sessions(user_id)
+    await tools.end(user_id=user_id)
 
 
 @router.put("/users/{user_id}/roles", response_model=AdminUserSummary)

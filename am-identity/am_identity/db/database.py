@@ -36,6 +36,7 @@ def missing_settings() -> list[str]:
         "MCP_TOKEN_ENCRYPTION_KEY": settings.mcp_token_encryption_key,
         "MCP_TOKEN_PEPPER": settings.mcp_token_pepper,
         "MCP_ALLOWED_RESOURCES": settings.mcp_allowed_resources,
+        "MCP_CLIENT_SECRET": settings.mcp_client_secret,
     }
     return [name for name, value in values.items() if not value.strip()]
 

@@ -4,6 +4,7 @@ import httpx
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
+from am_identity.services.tool_access import ToolAccess, get_tool_access
 from am_identity.core.config import get_settings
 from am_identity.core.kafka import publish_event
 from am_identity.deps import get_identity_provider
@@ -77,7 +78,9 @@ async def request_deletion(
     payload: AccountDeletionRequest,
     context: AuthContext = Depends(require_auth_context()),
     provider: IIdentityProvider = Depends(get_identity_provider),
+    tools: ToolAccess = Depends(get_tool_access),
 ):
+    await tools.end(user_id=context.subject)
     await provider.set_user_attributes(
         context.subject,
         {
@@ -254,8 +257,10 @@ async def revoke_all_login_sessions(
     response: Response,
     context: AuthContext = Depends(require_user_context()),
     provider: IIdentityProvider = Depends(get_identity_provider),
+    tools: ToolAccess = Depends(get_tool_access),
 ) -> None:
     await provider.logout_user_sessions(context.subject)
+    await tools.end(user_id=context.subject)
     bff_session_service.delete_sessions_for_user(context.subject)
     login_session_service.revoke_all_login_sessions(context.subject)
     clear_session_cookie(response)

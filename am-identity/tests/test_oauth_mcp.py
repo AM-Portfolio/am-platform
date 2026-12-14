@@ -2,79 +2,21 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
-from urllib.parse import parse_qs, urlparse
-
 import pytest
-from fastapi.testclient import TestClient
 
 from am_identity.api import oauth_router
 from am_identity.core.config import get_settings
-from am_identity.db import database
-from am_identity.deps import get_identity_provider
-from am_identity.email import rate_limit
-from am_identity.main import app
-from am_platform_security import AuthContext, get_token_validator
-
-REDIRECT = "http://127.0.0.1:4321/callback"
-VERIFIER = "test-pkce-verifier-1234567890-abcdefghijklmnop"
-CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
-
-
-class FakeProvider:
-    async def exchange_handoff(self, code: str) -> dict:
-        assert code == "good-handoff"
-        return {"access_token": "web-access", "refresh_token": "web-refresh", "expires_in": 3600}
-
-
-class FakeValidator:
-    def validate(self, token: str, **_) -> AuthContext:
-        assert token == "web-access"
-        return AuthContext(
-            subject="user-1",
-            roles=["am-user"],
-            claims={"email": "u1@example.test"},
-            access_token=token,
-        )
-
-
-@pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "test")
-    get_settings.cache_clear()
-    database.reset()
-    rate_limit._limiter._hits.clear()
-    app.dependency_overrides[get_identity_provider] = FakeProvider
-    app.dependency_overrides[get_token_validator] = FakeValidator
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
-    database.reset()
-    get_settings.cache_clear()
-
-
-def register(client, uri=REDIRECT):
-    return client.post("/oauth/register", json={"client_name": "Claude Code", "redirect_uris": [uri]})
-
-
-def authorize(client, client_id, *, redirect_uri=REDIRECT, handoff="good-handoff", **extra):
-    params = {
-        "client_id": client_id,
-        "redirect_uri": redirect_uri,
-        "response_type": "code",
-        "code_challenge": CHALLENGE,
-        "code_challenge_method": "S256",
-        "state": "xyz",
-        **extra,
-    }
-    if handoff:
-        params["handoff"] = handoff
-    return client.get("/oauth/authorize", params=params, follow_redirects=False)
-
-
-def query_of(url):
-    return {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+from conftest_mcp import client, keycloak  # noqa: F401
+from mcp_fakes import (
+    REDIRECT,
+    VERIFIER,
+    authorize,
+    decide,
+    exchange,
+    keycloak_return,
+    query_of,
+    register,
+)
 
 
 @pytest.fixture
@@ -87,25 +29,9 @@ def signed_in(client, client_id):
     return query_of(authorize(client, client_id).headers["location"])["consent_token"]
 
 
-def decide(client, consent_token, decision="allow", tier="read"):
-    r = client.post(
-        "/oauth/authorize/consent",
-        json={"consent_token": consent_token, "decision": decision, "access_tier": tier},
-    )
-    return r
-
-
-def exchange(client, client_id, code, verifier=VERIFIER):
-    return client.post(
-        "/oauth/token",
-        data={
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": REDIRECT,
-            "client_id": client_id,
-            "code_verifier": verifier,
-        },
-    )
+def approved_code(client, consent_token):
+    back = keycloak_return(client, decide(client, consent_token).json()["redirect_url"])
+    return query_of(back.headers["location"])
 
 
 def test_metadata_advertises_pkce_and_all_scopes(client):
@@ -121,7 +47,7 @@ def test_authorize_without_handoff_goes_to_login(client, client_id):
 
 
 def test_consent_shows_the_signed_in_email(client, signed_in):
-    assert client.get(f"/oauth/consent/{signed_in}").json()["user_email"] == "u1@example.test"
+    assert client.get(f"/oauth/consent/{signed_in}").json()["user_email"] == "user-1@example.com"
 
 
 def test_consent_returns_the_redirect_host(client, signed_in):
@@ -129,26 +55,21 @@ def test_consent_returns_the_redirect_host(client, signed_in):
 
 
 def test_allow_gives_a_code_that_exchanges_once(client, client_id, signed_in):
-    params = query_of(decide(client, signed_in).json()["redirect_url"])
+    params = approved_code(client, signed_in)
     assert params["state"] == "xyz"
     first = exchange(client, client_id, params["code"])
     assert first.status_code == 200 and first.json()["scope"] == "openid profile mcp:read"
-    assert exchange(client, client_id, params["code"]).status_code == 400
+    assert exchange(client, client_id, params["code"]).json()["error"] == "invalid_grant"
 
 
 def test_wrong_verifier_is_refused(client, client_id, signed_in):
-    code = query_of(decide(client, signed_in).json()["redirect_url"])["code"]
+    code = approved_code(client, signed_in)["code"]
     assert exchange(client, client_id, code, verifier="wrong" * 12).status_code == 400
 
 
 def test_consent_can_only_be_answered_once(client, signed_in):
     assert decide(client, signed_in, "deny").json()["redirect_url"].startswith(REDIRECT)
     assert decide(client, signed_in).status_code == 400
-
-
-def test_approval_is_recorded_for_the_token_owner(client, client_id, signed_in):
-    decide(client, signed_in)
-    assert client_id in oauth_router._USER_GRANTS["user-1"]
 
 
 @pytest.mark.parametrize(

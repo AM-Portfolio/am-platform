@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
+from am_identity.services.tool_access import ToolAccess, get_tool_access
 from am_identity.deps import get_identity_provider
 from am_identity.email.rate_limit import enforce_rate_limit
 from am_identity.providers.interface import IIdentityProvider
@@ -218,12 +219,15 @@ async def password_reset(
 async def password_reset_confirm(
     payload: PasswordResetConfirmRequest,
     provider: IIdentityProvider = Depends(get_identity_provider),
+    tools: ToolAccess = Depends(get_tool_access),
 ):
-    return await provider.confirm_password_reset(
+    result = await provider.confirm_password_reset(
         new_password=payload.new_password,
         token=payload.token,
         code=payload.code,
     )
+    await tools.end(user_id=result.get("user_id"))
+    return result
 
 
 @router.post("/verify-email/resend", status_code=status.HTTP_202_ACCEPTED)
@@ -256,9 +260,12 @@ async def confirm_verify_email(
 async def change_password(
     payload: ChangePasswordRequest,
     provider: IIdentityProvider = Depends(get_identity_provider),
+    tools: ToolAccess = Depends(get_tool_access),
 ):
-    return await provider.change_password(
+    result = await provider.change_password(
         username=str(payload.email),
         current_password=payload.current_password,
         new_password=payload.new_password,
     )
+    await tools.end(email=str(payload.email))
+    return result
