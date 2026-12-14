@@ -13,10 +13,12 @@ import httpx
 from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.core.database import get_db_session
 from am_mcp_hub.models.db import Organization, User
+from am_mcp_hub.services import mcp_tokens
 
 ROLE_PLATFORM_ADMIN = "platform_admin"
 ROLE_VIEWER = "viewer"
 ENVS = ("dev", "preprod", "prod")
+ALL_SCOPES = ("mcp:read", "mcp:create", "mcp:tools")
 
 
 def env_writer_role(env: str) -> str:
@@ -114,13 +116,23 @@ async def _ensure_user(session: AsyncSession, ctx: AuthContext) -> User:
     return user
 
 
-async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
-    settings = get_settings()
+def _bearer_token(request: Request) -> str:
     auth = request.headers.get("Authorization") or ""
-    token = ""
     # Inspector often sends bare "Bearer" with no token; treat as unauthenticated.
     if auth.lower().startswith("bearer"):
-        token = auth[6:].lstrip(" :").strip()
+        return auth[6:].lstrip(" :").strip()
+    return ""
+
+
+async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
+    settings = get_settings()
+    token = _bearer_token(request)
+
+    # AI-tool tokens never reach the REST API, whatever the user's roles.
+    if token.startswith(mcp_tokens.PREFIX):
+        raise HTTPException(
+            status_code=403, detail="AI tool tokens work on the MCP endpoint only"
+        )
 
     if settings.hub_dev_bypass_auth and not token:
         roles = resolve_roles(
@@ -134,6 +146,7 @@ async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
             org_slug=settings.default_org_slug,
             email=None,
             roles=roles,
+            scopes=ALL_SCOPES,
         )
         await _ensure_user(session, ctx)
         await session.commit()
@@ -152,6 +165,7 @@ async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
             email=None,
             token=token,
             roles=roles,
+            scopes=ALL_SCOPES,
         )
         await _ensure_user(session, ctx)
         await session.commit()
@@ -241,6 +255,45 @@ async def require_auth(
     session: AsyncSession = Depends(get_db_session),
 ) -> AuthContext:
     return await resolve_auth(request, session)
+
+
+async def require_mcp_auth(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> AuthContext:
+    """For the MCP endpoint: AI-tool tokens, plus everything `require_auth` accepts."""
+    token = _bearer_token(request)
+    if not token.startswith(mcp_tokens.PREFIX):
+        return await resolve_auth(request, session)
+
+    settings = get_settings()
+    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
+    try:
+        verified = await mcp_tokens.verify_mcp_token(token, f"{base}/mcp")
+    except mcp_tokens.McpCheckUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Identity service unavailable") from exc
+    if verified is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired Bearer token",
+            headers={
+                "WWW-Authenticate": f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource"'
+            },
+        )
+    mapped = resolve_roles(
+        subject=verified.subject, email=verified.email, role_map_raw=settings.hub_role_map
+    )
+    ctx = AuthContext(
+        subject=verified.subject,
+        org_slug=settings.default_org_slug,
+        email=verified.email,
+        token=verified.downstream_token,  # what upstream services receive
+        roles=tuple(dict.fromkeys([*mapped, *verified.roles])),
+        scopes=verified.scopes,
+    )
+    await _ensure_user(session, ctx)
+    await session.commit()
+    return ctx
 
 
 def require_roles(*needed: str):

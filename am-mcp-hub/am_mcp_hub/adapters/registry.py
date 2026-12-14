@@ -18,7 +18,7 @@ ToolHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 def is_tool_allowed(ctx: AuthContext, tool: dict[str, Any]) -> bool:
     """Default-deny RBAC + scope check for MCP tools."""
     required_scope = str(tool.get("required_scope") or "mcp:tools")
-    if ctx.scopes and required_scope not in ctx.scopes:
+    if required_scope not in ctx.scopes:
         return False
     if is_platform_admin(ctx) or "admin" in ctx.roles:
         return True

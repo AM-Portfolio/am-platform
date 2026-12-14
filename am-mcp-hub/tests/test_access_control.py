@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from am_mcp_hub.core import database as dbmod
 from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.main import app
-from am_mcp_hub.services.auth import AuthContext, require_auth
+from am_mcp_hub.services.auth import AuthContext, require_auth, require_mcp_auth
 
 # Routes under /api/v1 that any signed-in account may call. The IDE routes filter by role.
 OPEN_ROUTES = {
@@ -52,6 +52,7 @@ async def _client(*roles: str) -> AsyncClient:
     await dbmod.init_db()
     if roles:
         app.dependency_overrides[require_auth] = lambda: _ctx(*roles)
+        app.dependency_overrides[require_mcp_auth] = lambda: _ctx(*roles)
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 

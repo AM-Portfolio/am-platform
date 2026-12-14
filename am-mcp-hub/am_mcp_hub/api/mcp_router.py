@@ -13,7 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from am_mcp_hub.adapters.registry import build_tools, is_tool_allowed
 from am_mcp_hub.core.database import get_db_session
 from am_mcp_hub.models.db import AuditEvent, Organization
-from am_mcp_hub.services.auth import AuthContext, is_platform_admin, require_auth
+from am_mcp_hub.services.auth import (
+    AuthContext,
+    is_platform_admin,
+    require_auth,
+    require_mcp_auth,
+)
 from am_mcp_hub.services.catalog import enabled_only
 from am_mcp_hub.services import sse_sessions
 
@@ -323,7 +328,7 @@ def _json_mcp_response(
 async def mcp_post(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_mcp_auth),
 ):
     try:
         body = await request.json()
@@ -385,7 +390,7 @@ async def mcp_post(
 async def mcp_get(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_mcp_auth),
 ):
     accept = (request.headers.get("accept") or "").lower()
     if "text/html" in accept and "text/event-stream" not in accept:
@@ -436,7 +441,7 @@ code{background:#f2f2f2;padding:0.1rem 0.35rem;border-radius:4px}</style></head>
 )
 async def mcp_delete(
     request: Request,
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_mcp_auth),
 ):
     session_id = _session_id(request)
     return Response(
@@ -495,7 +500,7 @@ def _public_base(request: Request) -> str:
 )
 async def mcp_sse(
     request: Request,
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_mcp_auth),
 ):
     session_id = str(uuid.uuid4())
     endpoint = f"{_public_base(request)}/mcp/message?sessionId={session_id}"
@@ -546,7 +551,7 @@ async def mcp_sse(
 async def mcp_sse_message(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-    ctx: AuthContext = Depends(require_auth),
+    ctx: AuthContext = Depends(require_mcp_auth),
 ):
     try:
         body = await request.json()
