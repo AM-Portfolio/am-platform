@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -21,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from am_identity.core.config import get_settings
 from am_identity.db import database
 from am_identity.db.models import OAuthClient, OAuthGrant, OAuthPending, OAuthToken
-from am_identity.services.downstream import SessionEnded
+from am_identity.services.downstream import KeycloakUnavailable, SessionEnded
 from am_identity.services.secret_box import SecretBox
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 ACCESS_TTL = 900
 REFRESH_TTL = 30 * 24 * 3600
 _CLAIM_TTL = 60
+_RENEW_WAIT = 15
 
 
 @dataclass(frozen=True)
@@ -190,23 +192,81 @@ class OAuthStore:
         if claim.rowcount != 1:
             return None
         try:
+            grant = await self.renew_downstream(grant.id, renew)
+        except BaseException:
+            await self._set_token(token_hash, claimed_at=None)
+            raise
+        if not grant:
+            return None
+        grant.last_used_at = time.time()
+        await self._set_token(token_hash, used_at=time.time())
+        return await self.issue_tokens(grant)
+
+    async def renew_downstream(
+        self,
+        grant_id: str,
+        renew: Callable[[str], Awaitable[dict[str, Any]]],
+        *,
+        min_remaining: float | None = None,
+    ) -> OAuthGrant | None:
+        """Refresh the grant's Keycloak session, one request at a time across replicas.
+
+        With `min_remaining`, a token with that many seconds left is kept. Returns None
+        when the grant is gone; a session Keycloak has ended revokes it.
+        """
+        deadline = time.time() + _RENEW_WAIT
+        first_seen = None
+        while True:
+            grant = await self._grant(grant_id)
+            await self.session.commit()
+            if not grant or grant.revoked_at:
+                return None
+            if min_remaining is not None and grant.downstream_expires_at - time.time() >= min_remaining:
+                return grant
+            if first_seen is None:
+                first_seen = grant.downstream_refresh
+            elif grant.downstream_refresh != first_seen:
+                return grant  # another request refreshed it while we waited
+            now = time.time()
+            claim = await self.session.execute(
+                update(OAuthGrant)
+                .where(
+                    OAuthGrant.id == grant_id,
+                    OAuthGrant.downstream_refresh == grant.downstream_refresh,
+                    or_(OAuthGrant.renewing_at.is_(None), OAuthGrant.renewing_at < now - _CLAIM_TTL),
+                )
+                .values(renewing_at=now)
+                .execution_options(synchronize_session=False)
+            )
+            await self.session.commit()
+            if claim.rowcount == 1:
+                break
+            if now >= deadline:
+                raise KeycloakUnavailable("another refresh did not finish")
+            await asyncio.sleep(0.05)
+
+        try:
             downstream = await renew(self.box.open(grant.downstream_refresh)["token"])
         except SessionEnded:
             await self._end_grant(grant)
             return None
         except BaseException:
-            await self._set_token(token_hash, claimed_at=None)
+            grant = await self._grant(grant_id)
+            grant.renewing_at = None
+            await self.session.commit()
             raise
-        grant = await self._grant(grant.id)
-        if not grant or grant.revoked_at:  # disconnected while we were asking Keycloak
+        grant = await self._grant(grant_id)
+        grant.renewing_at = None
+        if grant.revoked_at:  # disconnected while we were asking Keycloak
             await self.session.commit()
             return None
         self._keep_downstream(grant, downstream)
         if "roles" in downstream:
             grant.roles = json.dumps(downstream["roles"])
-        grant.last_used_at = time.time()
-        await self._set_token(token_hash, used_at=time.time())
-        return await self.issue_tokens(grant)
+        if downstream.get("email"):
+            grant.email = str(downstream["email"]).lower()
+        await self.session.commit()
+        return grant
 
     async def _set_token(self, token_hash: str, **values: Any) -> None:
         await self.session.execute(

@@ -50,6 +50,8 @@ class OAuthGrant(Base):
     created_at: Mapped[float] = mapped_column(Float)
     last_used_at: Mapped[float] = mapped_column(Float)
     revoked_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Set while the Keycloak session is being refreshed, so only one request does it.
+    renewing_at: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class OAuthToken(Base):

@@ -14,6 +14,7 @@ from am_identity.api.auth_router import router as auth_router
 from am_identity.api.bff_router import router as bff_router
 from am_identity.api.device_link_router import router as device_link_router
 from am_identity.api.internal_router import router as internal_router
+from am_identity.api.mcp_token_router import router as mcp_token_router
 from am_identity.api.oauth_router import router as oauth_router
 from am_identity.api.step_up_router import router as step_up_router
 from am_identity.api.user_router import router as user_router
@@ -98,4 +99,5 @@ app.include_router(bff_router)
 app.include_router(user_router)
 app.include_router(admin_router)
 app.include_router(internal_router)
+app.include_router(mcp_token_router)
 

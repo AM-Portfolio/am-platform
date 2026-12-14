@@ -84,5 +84,19 @@ class DownstreamKeycloak:
         raise KeycloakUnavailable(f"status {response.status_code}")
 
 
+def renew_with(keycloak, validator, run_blocking):
+    """Refresh a tool's Keycloak session and re-read what the user may do."""
+
+    async def renew(refresh_token: str) -> dict[str, Any]:
+        tokens = await keycloak.refresh(refresh_token)
+        try:
+            context = await run_blocking(validator.validate, tokens["access_token"])
+        except Exception as exc:  # noqa: BLE001 - cannot check it: retry later
+            raise KeycloakUnavailable("token not verifiable") from exc
+        return {**tokens, "roles": context.roles, "email": context.claims.get("email")}
+
+    return renew
+
+
 def get_downstream_keycloak() -> DownstreamKeycloak:
     return DownstreamKeycloak(get_settings())

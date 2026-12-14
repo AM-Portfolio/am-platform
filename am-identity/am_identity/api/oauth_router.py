@@ -26,6 +26,7 @@ from am_identity.services.downstream import (
     KeycloakUnavailable,
     SessionEnded,
     get_downstream_keycloak,
+    renew_with,
 )
 from am_identity.services.oauth_store import OAuthStore, TokenPair, get_oauth_store
 from am_platform_security import (
@@ -460,14 +461,7 @@ async def oauth_token(
         if not (refresh_token and client_id):
             return _token_error("invalid_request", "refresh_token and client_id are required")
 
-        async def renew(downstream_refresh: str) -> dict[str, Any]:
-            tokens = await keycloak.refresh(downstream_refresh)
-            try:
-                context = await run_in_threadpool(validator.validate, tokens["access_token"])
-            except HTTPException as exc:
-                raise KeycloakUnavailable("token not verifiable") from exc
-            return {**tokens, "roles": context.roles}
-
+        renew = renew_with(keycloak, validator, run_in_threadpool)
         try:
             pair = await store.rotate_refresh(refresh_token, client_id, renew)
         except KeycloakUnavailable:
