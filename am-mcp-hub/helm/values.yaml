@@ -6,13 +6,16 @@ global:
     imagePullSecrets:
       - name: regcred
   vault:
-    enabled: false
+    enabled: true
     role: "am-backend-role"
     authPath: "auth/kubernetes"
     serviceAccountName: "am-backend-sa"
+    csi:
+      enabled: false
 
 image:
-  repository: am-mcp-hub
+  # Contabo publish: <git-repo>/<image_name>
+  repository: am-platform/am-mcp-hub
 
 replicaCount: 1
 language: python
