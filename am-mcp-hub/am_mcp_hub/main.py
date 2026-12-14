@@ -103,41 +103,41 @@ async def root():
 @app.get("/.well-known/oauth-protected-resource")
 @app.get("/.well-known/oauth-protected-resource/{path:path}")
 async def oauth_protected_resource(request: Request, path: str = ""):
-    """MCP clients probe this; hub auth is Bearer/API-key, not interactive OAuth."""
-    base = str(request.base_url).rstrip("/")
+    """RFC 9728 metadata pointing MCP clients to am-identity OAuth 2.1."""
+    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
+    identity_base = settings.identity_url.rstrip("/")
     return {
         "resource": f"{base}/mcp",
-        "authorization_servers": [base],
+        "authorization_servers": [identity_base],
         "bearer_methods_supported": ["header"],
-        "scopes_supported": [],
+        "scopes_supported": ["openid", "profile", "mcp:read", "mcp:tools"],
     }
 
 
 @app.get("/.well-known/oauth-authorization-server")
 @app.get("/.well-known/oauth-authorization-server/{path:path}")
 async def oauth_authorization_server(request: Request, path: str = ""):
-    base = str(request.base_url).rstrip("/")
+    identity_base = settings.identity_url.rstrip("/")
     return {
-        "issuer": base,
-        "authorization_endpoint": f"{base}/oauth/authorize",
-        "token_endpoint": f"{base}/oauth/token",
-        "registration_endpoint": f"{base}/oauth/register",
+        "issuer": identity_base,
+        "authorization_endpoint": f"{identity_base}/oauth/authorize",
+        "token_endpoint": f"{identity_base}/oauth/token",
+        "registration_endpoint": f"{identity_base}/oauth/register",
+        "scopes_supported": ["openid", "profile", "mcp:read", "mcp:tools"],
         "response_types_supported": ["code"],
-        "grant_types_supported": ["client_credentials", "authorization_code"],
-        "token_endpoint_auth_methods_supported": ["client_secret_post", "none"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "token_endpoint_auth_methods_supported": ["none", "client_secret_post"],
         "code_challenge_methods_supported": ["S256"],
     }
 
 
 @app.api_route("/oauth/{rest:path}", methods=["GET", "POST"])
-async def oauth_stub(rest: str):
-    return JSONResponse(
-        {
-            "error": "oauth_not_required",
-            "message": "Use Asrax API key / Bearer on /mcp (or HUB_DEV_BYPASS_AUTH locally)",
-            "path": rest,
-        },
-        status_code=501,
+async def oauth_redirect(request: Request, rest: str):
+    identity_base = settings.identity_url.rstrip("/")
+    qs = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(
+        url=f"{identity_base}/oauth/{rest}{qs}",
+        status_code=307,
     )
 
 

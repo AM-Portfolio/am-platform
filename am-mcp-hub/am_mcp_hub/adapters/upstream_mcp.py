@@ -1,0 +1,336 @@
+"""Generic Upstream MCP Proxy adapter with RBAC, scope inference, and JWT forwarding."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import time
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urljoin
+
+import httpx
+
+_CACHE_TTL_SECONDS = 60.0
+_TOOLS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+
+_READ_PREFIXES = ("list_", "get_", "read_", "search_", "query_", "describe_", "show_", "check_")
+_CREATE_PREFIXES = ("create_", "draft_", "generate_", "start_", "trigger_", "run_")
+
+
+@dataclass(frozen=True, slots=True)
+class UpstreamServerConfig:
+    slug: str
+    url: str
+    prefix: str
+    visibility: str = "internal"
+    required_roles: tuple[str, ...] = ("platform_admin",)
+    auth_mode: str = "forward_user_jwt"
+    auth_env: str | None = None
+    enabled: bool = True
+
+
+DEFAULT_UPSTREAMS: tuple[UpstreamServerConfig, ...] = (
+    UpstreamServerConfig(
+        slug="mkt-agent",
+        url="http://am-mkt-agents-dev.am-agents-dev.svc.cluster.local:8160/mcp",
+        prefix="mkt",
+        visibility="subscriber",
+        required_roles=("mkt_pro", "operator", "platform_admin"),
+    ),
+    UpstreamServerConfig(
+        slug="asrax-studio",
+        url="http://asrax-studio-dev.am-apps-dev.svc.cluster.local:8765/mcp",
+        prefix="studio",
+        visibility="subscriber",
+        required_roles=("mkt_pro", "operator", "platform_admin"),
+    ),
+    UpstreamServerConfig(
+        slug="am-qa-agent",
+        url="http://am-qa-agents-dev.am-agents-dev.svc.cluster.local:8150/mcp",
+        prefix="qa",
+        visibility="internal",
+        required_roles=("qa_operator", "operator", "platform_admin"),
+    ),
+    UpstreamServerConfig(
+        slug="am-mcp-server",
+        url="http://am-mcp-server-dev.am-agents-dev.svc.cluster.local:8080/sse",
+        prefix="core",
+        visibility="internal",
+        required_roles=("operator", "platform_admin"),
+    ),
+    UpstreamServerConfig(
+        slug="postiz",
+        url="http://postiz.am-apps-dev.svc.cluster.local:5000/mcp",
+        prefix="postiz",
+        visibility="subscriber",
+        required_roles=("mkt_pro", "operator", "platform_admin"),
+        auth_mode="bearer_env",
+        auth_env="POSTIZ_API_KEY",
+    ),
+)
+
+
+def load_upstreams() -> list[UpstreamServerConfig]:
+    raw = os.getenv("HUB_UPSTREAM_SERVERS", "").strip()
+    if not raw:
+        return [u for u in DEFAULT_UPSTREAMS if u.enabled]
+    try:
+        items = json.loads(raw)
+        out: list[UpstreamServerConfig] = []
+        for item in items:
+            if not isinstance(item, dict) or not item.get("enabled", True):
+                continue
+            out.append(
+                UpstreamServerConfig(
+                    slug=str(item["slug"]),
+                    url=str(item["url"]),
+                    prefix=str(item.get("prefix") or item["slug"]),
+                    visibility=str(item.get("visibility") or "internal"),
+                    required_roles=tuple(item.get("required_roles") or ("platform_admin",)),
+                    auth_mode=str(item.get("auth_mode") or "forward_user_jwt"),
+                    auth_env=str(item["auth_env"]) if item.get("auth_env") else None,
+                    enabled=True,
+                )
+            )
+        return out
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return [u for u in DEFAULT_UPSTREAMS if u.enabled]
+
+
+def infer_required_scope(tool_name: str) -> str:
+    lower = tool_name.lower()
+    if lower.startswith(_READ_PREFIXES):
+        return "mcp:read"
+    if lower.startswith(_CREATE_PREFIXES):
+        return "mcp:create"
+    return "mcp:tools"
+
+
+def _auth_headers(upstream: UpstreamServerConfig, user_token: str | None) -> dict[str, str]:
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
+    if upstream.auth_mode == "forward_user_jwt" and user_token:
+        headers["Authorization"] = f"Bearer {user_token}"
+    elif upstream.auth_mode == "bearer_env" and upstream.auth_env:
+        secret = os.getenv(upstream.auth_env, "").strip()
+        if secret:
+            headers["Authorization"] = f"Bearer {secret}"
+    return headers
+
+
+def _parse_mcp_response(resp: httpx.Response) -> dict[str, Any]:
+    headers = getattr(resp, "headers", None) or {}
+    ctype = (headers.get("content-type") or "").lower()
+    text = getattr(resp, "text", "") or ""
+    if "text/event-stream" in ctype or text.lstrip().startswith("event:"):
+        for line in text.splitlines():
+            if line.startswith("data:"):
+                payload = line[5:].strip()
+                if payload:
+                    try:
+                        parsed = json.loads(payload)
+                        if isinstance(parsed, dict):
+                            return parsed
+                    except json.JSONDecodeError:
+                        continue
+        return {}
+    parsed = resp.json()
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _cache_key(upstream: UpstreamServerConfig, user_token: str | None) -> str:
+    if upstream.auth_mode == "forward_user_jwt":
+        tok_hash = hashlib.sha256((user_token or "").encode()).hexdigest()[:12]
+        return f"{upstream.slug}:{tok_hash}"
+    return upstream.slug
+
+
+async def _sse_rpc(
+    upstream: UpstreamServerConfig,
+    method: str,
+    params: dict[str, Any],
+    user_token: str | None,
+    *,
+    timeout: float = 10.0,
+) -> dict[str, Any]:
+    headers = _auth_headers(upstream, user_token)
+    sse_headers = {k: v for k, v in headers.items() if k != "Content-Type"}
+    sse_headers["Accept"] = "text/event-stream"
+
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("GET", upstream.url, headers=sse_headers) as resp:
+            if resp.status_code != 200:
+                return {"error": {"code": resp.status_code, "message": f"SSE status {resp.status_code}"}}
+            event_name = ""
+            data_lines: list[str] = []
+            msg_url: str | None = None
+            post_task: asyncio.Task | None = None
+
+            async def _send_sequence(target_url: str) -> None:
+                await client.post(
+                    target_url,
+                    headers=headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2024-11-05",
+                            "capabilities": {},
+                            "clientInfo": {"name": "am-mcp-hub", "version": "1.0"},
+                        },
+                    },
+                )
+                await client.post(
+                    target_url,
+                    headers=headers,
+                    json={"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+                )
+                await client.post(
+                    target_url,
+                    headers=headers,
+                    json={"jsonrpc": "2.0", "id": 2, "method": method, "params": params},
+                )
+
+            try:
+                async for line in resp.aiter_lines():
+                    if line == "":
+                        payload = "\n".join(data_lines).strip()
+                        data_lines.clear()
+                        if not payload:
+                            event_name = ""
+                            continue
+                        if event_name == "endpoint" and msg_url is None:
+                            msg_url = urljoin(upstream.url, payload)
+                            post_task = asyncio.create_task(_send_sequence(msg_url))
+                            await asyncio.sleep(0)
+                        elif event_name in ("", "message"):
+                            try:
+                                msg = json.loads(payload)
+                            except json.JSONDecodeError:
+                                msg = None
+                            if isinstance(msg, dict) and msg.get("id") == 2:
+                                return msg
+                        event_name = ""
+                    elif line.startswith("event:"):
+                        event_name = line[6:].strip()
+                    elif line.startswith("data:"):
+                        data_lines.append(line[5:].lstrip())
+            finally:
+                if post_task and not post_task.done():
+                    post_task.cancel()
+    return {}
+
+
+async def fetch_upstream_tools(
+    upstream: UpstreamServerConfig,
+    user_token: str | None = None,
+) -> list[dict[str, Any]]:
+    now = time.time()
+    key = _cache_key(upstream, user_token)
+    cached = _TOOLS_CACHE.get(key)
+    if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
+        return cached[1]
+
+    try:
+        if upstream.url.rstrip("/").endswith("/sse"):
+            data = await _sse_rpc(upstream, "tools/list", {}, user_token, timeout=5.0)
+        else:
+            async with httpx.AsyncClient(timeout=2.5) as client:
+                resp = await client.post(
+                    upstream.url,
+                    headers=_auth_headers(upstream, user_token),
+                    json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+                )
+                if resp.status_code != 200:
+                    return []
+                data = _parse_mcp_response(resp)
+        raw_tools = (data.get("result") or {}).get("tools") or []
+        if not isinstance(raw_tools, list):
+            return []
+        _TOOLS_CACHE[key] = (now, raw_tools)
+        return raw_tools
+    except Exception:
+        return []
+
+
+async def call_upstream_tool(
+    upstream: UpstreamServerConfig,
+    original_name: str,
+    arguments: dict[str, Any],
+    user_token: str | None = None,
+) -> dict[str, Any]:
+    try:
+        if upstream.url.rstrip("/").endswith("/sse"):
+            body = await _sse_rpc(
+                upstream,
+                "tools/call",
+                {"name": original_name, "arguments": arguments},
+                user_token,
+                timeout=20.0,
+            )
+            if not body:
+                return {"ok": False, "error": "Empty SSE response"}
+        else:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(
+                    upstream.url,
+                    headers=_auth_headers(upstream, user_token),
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": original_name, "arguments": arguments},
+                    },
+                )
+                if resp.status_code >= 400:
+                    return {"ok": False, "status": resp.status_code, "error": resp.text[:500]}
+                body = _parse_mcp_response(resp)
+        if "error" in body:
+            return {"ok": False, "error": body["error"]}
+        return {"ok": True, "result": body.get("result")}
+    except httpx.HTTPError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+async def build_upstream_tools(user_token: str | None = None) -> list[dict[str, Any]]:
+    upstreams = load_upstreams()
+    results = await asyncio.gather(
+        *(fetch_upstream_tools(u, user_token=user_token) for u in upstreams),
+        return_exceptions=True,
+    )
+    tools: list[dict[str, Any]] = []
+    for upstream, raw_tools in zip(upstreams, results):
+        if isinstance(raw_tools, Exception) or not isinstance(raw_tools, list):
+            continue
+        for item in raw_tools:
+            orig_name = str(item.get("name") or "").strip()
+            if not orig_name:
+                continue
+            prefixed = f"{upstream.prefix}_{orig_name}"
+
+            async def _handler(
+                args: dict[str, Any],
+                _u: UpstreamServerConfig = upstream,
+                _name: str = orig_name,
+            ) -> dict[str, Any]:
+                return await call_upstream_tool(_u, _name, args, user_token=user_token)
+
+            tools.append(
+                {
+                    "name": prefixed,
+                    "description": f"[{upstream.slug}] {item.get('description') or orig_name}",
+                    "inputSchema": item.get("inputSchema")
+                    or {"type": "object", "properties": {}, "additionalProperties": True},
+                    "handler": _handler,
+                    "visibility": upstream.visibility,
+                    "required_roles": upstream.required_roles,
+                    "required_scope": infer_required_scope(orig_name),
+                }
+            )
+    return tools
