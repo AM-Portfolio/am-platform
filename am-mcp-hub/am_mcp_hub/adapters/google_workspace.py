@@ -12,6 +12,9 @@ from am_mcp_hub.services.catalog import EnabledIntegration
 ToolHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
+_DATA_ROLES = ("team-data", "access-corp-docs", "am-ops", "am-admin")
+
+
 def _tool(
     name: str,
     description: str,
@@ -27,6 +30,10 @@ def _tool(
             "additionalProperties": True,
         },
         "handler": handler,
+        "visibility": "internal",
+        "required_roles": _DATA_ROLES,
+        "required_scope": "mcp:tools",
+        "plugin": "data",
     }
 
 

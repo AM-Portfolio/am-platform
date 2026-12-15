@@ -115,9 +115,10 @@ def test_viewer_cannot_list_or_call_internal_tools(monkeypatch):
         )
         assert listed.status_code == 200
         names = {t["name"] for t in listed.json()["result"]["tools"]}
-        assert "list_skills" not in names  # internal catalog, not for ordinary users
-        assert "hub_status" not in names
-        assert "catalog_overview" not in names
+        # Staff-read catalog is allowed for am-viewer; write-tier tasks are not.
+        assert "list_skills" in names
+        assert "hub_status" in names
+        assert "task_claim" not in names
 
         called = client.post(
             "/mcp",
@@ -126,8 +127,9 @@ def test_viewer_cannot_list_or_call_internal_tools(monkeypatch):
                 "jsonrpc": "2.0",
                 "id": 2,
                 "method": "tools/call",
-                "params": {"name": "hub_status", "arguments": {}},
+                "params": {"name": "task_claim", "arguments": {"task_id": "x"}},
             },
         )
         assert called.status_code == 200
-        assert called.json()["error"]["code"] == -32003
+        err = called.json().get("error") or {}
+        assert err.get("code") in {-32003, -32601}

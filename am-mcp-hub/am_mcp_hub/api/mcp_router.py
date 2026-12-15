@@ -10,6 +10,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fastapi import HTTPException
+
 from am_mcp_hub.adapters.registry import build_tools, is_tool_allowed
 from am_mcp_hub.core.database import get_db_session
 from am_mcp_hub.models.db import AuditEvent, Organization
@@ -20,14 +22,28 @@ from am_mcp_hub.services.auth import (
     require_mcp_auth,
 )
 from am_mcp_hub.services.catalog import enabled_only
+from am_mcp_hub.services.plugin_registry import can_connect, filter_tools, get_plugin
+from am_mcp_hub.services.role_catalog import canonicalize_roles
 from am_mcp_hub.services import sse_sessions
 
 router = APIRouter(tags=["mcp"])
 
 
-async def _tools_for(session: AsyncSession, ctx: AuthContext) -> list[dict[str, Any]]:
+def _has_ops_role(ctx: AuthContext) -> bool:
+    return is_platform_admin(ctx) or "am-ops" in set(canonicalize_roles(ctx.roles))
+
+
+async def _tools_for(
+    session: AsyncSession,
+    ctx: AuthContext,
+    *,
+    plugin_id: str | None = None,
+) -> list[dict[str, Any]]:
     enabled = await enabled_only(session, ctx.org_slug)
-    return await build_tools(enabled, user_token=ctx.token)
+    tools = await build_tools(enabled, user_token=ctx.token)
+    if plugin_id:
+        tools = filter_tools(tools, plugin_id)
+    return tools
 
 
 async def _audit(
@@ -64,6 +80,8 @@ async def handle_mcp_message(
     message: dict[str, Any],
     session: AsyncSession,
     ctx: AuthContext,
+    *,
+    plugin_id: str | None = None,
 ) -> dict[str, Any] | None:
     method = message.get("method")
     msg_id = message.get("id")
@@ -76,6 +94,7 @@ async def handle_mcp_message(
         return None
 
     if method == "initialize":
+        server_name = f"am-mcp-hub-{plugin_id}" if plugin_id else "am-mcp-hub"
         return {
             "jsonrpc": "2.0",
             "id": msg_id,
@@ -86,7 +105,7 @@ async def handle_mcp_message(
                     "resources": {"subscribe": False, "listChanged": False},
                     "prompts": {"listChanged": False},
                 },
-                "serverInfo": {"name": "am-mcp-hub", "version": "0.1.0"},
+                "serverInfo": {"name": server_name, "version": "0.1.0"},
             },
         }
 
@@ -94,7 +113,7 @@ async def handle_mcp_message(
         return {"jsonrpc": "2.0", "id": msg_id, "result": {}}
 
     if method == "tools/list":
-        tools = await _tools_for(session, ctx)
+        tools = await _tools_for(session, ctx, plugin_id=plugin_id)
         public = [
             {
                 "name": t["name"],
@@ -107,7 +126,7 @@ async def handle_mcp_message(
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": public}}
 
     if method == "resources/list":
-        if not (is_platform_admin(ctx) or "operator" in ctx.roles):
+        if not _has_ops_role(ctx):
             return {"jsonrpc": "2.0", "id": msg_id, "result": {"resources": []}}
         from am_mcp_hub.core.config import get_settings
         from am_mcp_hub.services.laptop_catalog import list_resources
@@ -122,7 +141,7 @@ async def handle_mcp_message(
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"resourceTemplates": []}}
 
     if method == "resources/read":
-        if not (is_platform_admin(ctx) or "operator" in ctx.roles):
+        if not _has_ops_role(ctx):
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -230,7 +249,7 @@ async def handle_mcp_message(
         params = message.get("params") or {}
         name = params.get("name")
         arguments = params.get("arguments") or {}
-        tools = await _tools_for(session, ctx)
+        tools = await _tools_for(session, ctx, plugin_id=plugin_id)
         match = next((t for t in tools if t["name"] == name), None)
         if match is None:
             await _audit(session, ctx, tool_name=str(name), ok=False, detail="unknown tool")
@@ -467,6 +486,104 @@ async def list_tools_rest(
             if is_tool_allowed(ctx, t)
         ]
     }
+
+
+def _require_plugin(plugin: str, ctx: AuthContext) -> str:
+    """Return plugin id or raise 404/403. Reserved path segments are not plugins."""
+    reserved = {"tools", "message"}
+    pid = (plugin or "").strip().lower()
+    if not pid or pid in reserved:
+        raise HTTPException(status_code=404, detail="Unknown plugin")
+    spec = get_plugin(pid)
+    if spec is None or not spec.enabled:
+        raise HTTPException(status_code=404, detail=f"Unknown plugin: {pid}")
+    if not can_connect(ctx.roles, pid):
+        raise HTTPException(status_code=403, detail=f"Forbidden: cannot connect plugin {pid}")
+    return spec.id
+
+
+@router.post("/mcp/{plugin}")
+@router.post("/mcp/{plugin}/")
+async def mcp_plugin_post(
+    plugin: str,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    ctx: AuthContext = Depends(require_mcp_auth),
+):
+    plugin_id = _require_plugin(plugin, ctx)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "invalid json"}, status_code=400)
+
+    accept = (request.headers.get("accept") or "").lower()
+    session_id = _session_id(request)
+    messages = body if isinstance(body, list) else [body]
+    results: list[dict[str, Any]] = []
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        out = await handle_mcp_message(msg, session, ctx, plugin_id=plugin_id)
+        if out is not None:
+            results.append(out)
+
+    prefer_sse = "text/event-stream" in accept and "application/json" not in accept
+    if prefer_sse:
+
+        async def event_stream():
+            for item in results:
+                yield f"event: message\ndata: {json.dumps(item)}\n\n"
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"mcp-session-id": session_id, "cache-control": "no-cache"},
+        )
+
+    if not results:
+        return Response(
+            status_code=202,
+            headers={"mcp-session-id": session_id, "cache-control": "no-cache"},
+        )
+    if len(results) == 1:
+        return _json_mcp_response(results[0], session_id=session_id)
+    return _json_mcp_response(results, session_id=session_id)
+
+
+@router.get("/mcp/{plugin}")
+@router.get("/mcp/{plugin}/")
+async def mcp_plugin_get(
+    plugin: str,
+    request: Request,
+    ctx: AuthContext = Depends(require_mcp_auth),
+):
+    _require_plugin(plugin, ctx)
+    accept = (request.headers.get("accept") or "").lower()
+    if "text/html" in accept and "text/event-stream" not in accept:
+        return HTMLResponse(
+            f"<!doctype html><html><body><h1>MCP plugin {plugin}</h1>"
+            f"<p>Use POST JSON-RPC against this URL.</p></body></html>"
+        )
+    session_id = _session_id(request)
+
+    async def event_stream():
+        yield f": session {session_id}\n\n"
+        try:
+            while True:
+                await asyncio.sleep(15)
+                yield ": keepalive\n\n"
+        except asyncio.CancelledError:
+            return
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "mcp-session-id": session_id,
+            "cache-control": "no-cache",
+            "x-accel-buffering": "no",
+        },
+    )
 
 
 def _public_base(request: Request) -> str:

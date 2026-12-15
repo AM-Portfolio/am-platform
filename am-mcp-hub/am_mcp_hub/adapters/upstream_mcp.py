@@ -26,10 +26,11 @@ class UpstreamServerConfig:
     url: str
     prefix: str
     visibility: str = "internal"
-    required_roles: tuple[str, ...] = ("platform_admin",)
+    required_roles: tuple[str, ...] = ("am-admin",)
     auth_mode: str = "forward_user_jwt"
     auth_env: str | None = None
     enabled: bool = True
+    plugin: str = "platform"
 
 
 DEFAULT_UPSTREAMS: tuple[UpstreamServerConfig, ...] = (
@@ -38,37 +39,66 @@ DEFAULT_UPSTREAMS: tuple[UpstreamServerConfig, ...] = (
         url="http://am-mkt-agents-dev.am-agents-dev.svc.cluster.local:8160/mcp",
         prefix="mkt",
         visibility="subscriber",
-        required_roles=("mkt_pro", "operator", "platform_admin"),
+        required_roles=("marketing", "am-ops", "am-admin"),
+        plugin="marketing",
     ),
     UpstreamServerConfig(
         slug="asrax-studio",
         url="http://asrax-studio-dev.am-apps-dev.svc.cluster.local:8765/mcp",
         prefix="studio",
         visibility="subscriber",
-        required_roles=("mkt_pro", "operator", "platform_admin"),
+        required_roles=("marketing", "access-asrax-studio", "am-ops", "am-admin"),
+        plugin="marketing",
     ),
     UpstreamServerConfig(
         slug="am-qa-agent",
         url="http://am-qa-agents-dev.am-agents-dev.svc.cluster.local:8150/mcp",
         prefix="qa",
         visibility="internal",
-        required_roles=("qa_operator", "operator", "platform_admin"),
+        required_roles=("access-qa-portal", "am-ops", "am-admin"),
+        plugin="developer",
     ),
     UpstreamServerConfig(
         slug="am-mcp-server",
         url="http://am-mcp-server-dev.am-agents-dev.svc.cluster.local:8080/sse",
         prefix="core",
         visibility="internal",
-        required_roles=("operator", "platform_admin"),
+        required_roles=("am-ops", "team-apps", "am-admin"),
+        plugin="finance",
     ),
     UpstreamServerConfig(
         slug="postiz",
         url="http://postiz.am-apps-dev.svc.cluster.local:5000/mcp",
         prefix="postiz",
         visibility="subscriber",
-        required_roles=("mkt_pro", "operator", "platform_admin"),
+        required_roles=("marketing", "am-ops", "am-admin"),
         auth_mode="bearer_env",
         auth_env="POSTIZ_API_KEY",
+        plugin="marketing",
+    ),
+    UpstreamServerConfig(
+        slug="am-fin-agent",
+        url="http://am-fin-agent-dev.am-agents-dev.svc.cluster.local:8090/ai/mcp",
+        prefix="fin",
+        visibility="internal",
+        required_roles=("team-apps", "am-ops", "am-admin"),
+        plugin="finance",
+    ),
+    UpstreamServerConfig(
+        slug="am-support-agent",
+        url="http://am-support-agent-dev.am-agents-dev.svc.cluster.local:8080/mcp",
+        prefix="support",
+        visibility="internal",
+        required_roles=("am-ops", "am-admin"),
+        plugin="support",
+    ),
+    UpstreamServerConfig(
+        slug="am-tool-agent",
+        url="http://am-tool-agent-dev.am-agents-dev.svc.cluster.local:8080/mcp",
+        prefix="tools",
+        visibility="internal",
+        required_roles=("team-apps", "am-ops", "am-admin"),
+        plugin="developer",
     ),
 )
 
@@ -89,10 +119,11 @@ def load_upstreams() -> list[UpstreamServerConfig]:
                     url=str(item["url"]),
                     prefix=str(item.get("prefix") or item["slug"]),
                     visibility=str(item.get("visibility") or "internal"),
-                    required_roles=tuple(item.get("required_roles") or ("platform_admin",)),
+                    required_roles=tuple(item.get("required_roles") or ("am-admin",)),
                     auth_mode=str(item.get("auth_mode") or "forward_user_jwt"),
                     auth_env=str(item["auth_env"]) if item.get("auth_env") else None,
                     enabled=True,
+                    plugin=str(item.get("plugin") or "platform"),
                 )
             )
         return out
@@ -331,6 +362,8 @@ async def build_upstream_tools(user_token: str | None = None) -> list[dict[str, 
                     "visibility": upstream.visibility,
                     "required_roles": upstream.required_roles,
                     "required_scope": infer_required_scope(orig_name),
+                    "plugin": upstream.plugin,
+                    "upstream_slug": upstream.slug,
                 }
             )
     return tools
