@@ -26,6 +26,8 @@ env:
   IDENTITY_VERIFY_SSL: "false"
   # Referral pipeline: publish user_registered / email_verified
   KAFKA_ENABLED: "true"
+  IDENTITY_PUBLIC_URL: "https://am.asrax.in/identity"
+  AUTH_UI_BASE_URL: "https://am.asrax.in"
 
 # Prod app host (prep). Do not remove munish from infra Traefik.
 ingress:
