@@ -50,6 +50,14 @@ class DownstreamKeycloak:
         issuer = self._settings.oidc_issuer.rstrip("/")
         return f"{issuer}/protocol/openid-connect/auth?{query}"
 
+    async def issue_for_user(self, user_id: str) -> dict[str, Any]:
+        """Mint an offline Keycloak session server-side without exposing Keycloak."""
+        return await self._token(
+            grant_type="urn:ietf:params:oauth:grant-type:token-exchange",
+            requested_subject=user_id,
+            scope="openid offline_access",
+        )
+
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, Any]:
         return await self._token(
             grant_type="authorization_code", code=code, redirect_uri=redirect_uri
@@ -70,9 +78,9 @@ class DownstreamKeycloak:
 
     async def _post(self, url: str, form: dict[str, str]) -> httpx.Response:
         form = {
+            "client_id": self._settings.identity_client_id,
+            "client_secret": self._settings.identity_client_secret,
             **form,
-            "client_id": self._settings.mcp_client_id,
-            "client_secret": self._settings.mcp_client_secret,
         }
         async with httpx.AsyncClient(
             timeout=10.0, verify=self._settings.verify_ssl, transport=self._transport

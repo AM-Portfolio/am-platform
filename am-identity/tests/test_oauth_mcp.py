@@ -30,8 +30,7 @@ def signed_in(client, client_id):
 
 
 def approved_code(client, consent_token):
-    back = keycloak_return(client, decide(client, consent_token).json()["redirect_url"])
-    return query_of(back.headers["location"])
+    return query_of(decide(client, consent_token).json()["redirect_url"])
 
 
 def test_metadata_advertises_pkce_and_all_scopes(client):

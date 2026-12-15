@@ -306,7 +306,7 @@ async def get_oauth_consent_session(
 @router.post("/oauth/authorize/consent")
 async def oauth_authorize_consent(
     payload: OAuthConsentDecisionRequest,
-    request: Request,
+    validator: TokenValidator = Depends(get_token_validator),
     store: OAuthStore = Depends(get_oauth_store),
     keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
 ) -> dict[str, str]:
@@ -321,14 +321,30 @@ async def oauth_authorize_consent(
         return {"redirect_url": _back_to_tool(entry, error="access_denied")}
 
     granted_scope = _TIER_SCOPES.get(payload.access_tier, _TIER_SCOPES["read"])
-    state = await store.put_pending(
-        "keycloak", {**entry, "scope": granted_scope}, ttl=_CODE_TTL_SECONDS
+    try:
+        tokens = await keycloak.issue_for_user(entry["user_id"])
+        context = await run_in_threadpool(validator.validate, tokens["access_token"])
+    except (SessionEnded, KeycloakUnavailable, HTTPException):
+        return {"redirect_url": _back_to_tool(entry, error="temporarily_unavailable")}
+
+    if context.subject != entry["user_id"]:
+        if tokens.get("refresh_token"):
+            await keycloak.revoke(tokens["refresh_token"])
+        return {"redirect_url": _back_to_tool(entry, error="access_denied")}
+
+    auth_code = await store.put_pending(
+        "code",
+        {
+            **entry,
+            "scope": granted_scope,
+            "roles": context.roles,
+            "downstream": {
+                key: tokens.get(key) for key in ("access_token", "refresh_token", "expires_in")
+            },
+        },
+        ttl=_CODE_TTL_SECONDS,
     )
-    return {
-        "redirect_url": keycloak.authorize_url(
-            state=state, redirect_uri=_keycloak_callback(request)
-        )
-    }
+    return {"redirect_url": _back_to_tool(entry, code=auth_code)}
 
 
 def _keycloak_callback(request: Request) -> str:

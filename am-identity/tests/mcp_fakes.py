@@ -63,6 +63,11 @@ class FakeKeycloak:
     def authorize_url(self, *, state: str, redirect_uri: str) -> str:
         return f"https://kc.test/auth?state={state}&redirect_uri={redirect_uri}"
 
+    async def issue_for_user(self, user_id: str) -> dict:
+        if self.failure:
+            raise self.failure
+        return self._tokens()
+
     async def exchange_code(self, code: str, redirect_uri: str) -> dict:
         return self._tokens()
 
@@ -151,12 +156,11 @@ def exchange(client, client_id, code, verifier=VERIFIER):
 
 
 def connect(client, *, handoff="good-handoff", tier="read", client_id=None) -> dict:
-    """The whole flow: register, sign in, consent, Keycloak, token."""
+    """The whole flow: register, sign in, consent, token."""
     client_id = client_id or register(client).json()["client_id"]
     consent = query_of(authorize(client, client_id, handoff=handoff).headers["location"])
     allowed = decide(client, consent["consent_token"], tier=tier).json()["redirect_url"]
-    back = keycloak_return(client, allowed)
-    code = query_of(back.headers["location"])["code"]
+    code = query_of(allowed)["code"]
     return {"client_id": client_id, **exchange(client, client_id, code).json()}
 
 

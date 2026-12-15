@@ -41,3 +41,19 @@ async def test_the_browser_is_sent_to_the_public_issuer_with_offline_access():
     url = keycloak(200, {}).authorize_url(state="s", redirect_uri="https://id.test/cb")
     assert url.startswith(get_settings().oidc_issuer.rstrip("/") + "/protocol/openid-connect/auth?")
     assert "client_id=am-mcp" in url and "offline_access" in url
+
+
+async def test_issue_for_user_exchanges_subject_server_side_with_offline_access():
+    seen = {}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen["body"] = request.content.decode()
+        return httpx.Response(200, json={"access_token": "a", "refresh_token": "r"})
+
+    dk = DownstreamKeycloak(get_settings(), transport=httpx.MockTransport(answer))
+    tokens = await dk.issue_for_user("user-123")
+    assert tokens["refresh_token"] == "r"
+    assert "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange" in seen["body"]
+    assert "requested_subject=user-123" in seen["body"]
+    assert "offline_access" in seen["body"]
+    assert f"client_id={get_settings().identity_client_id}" in seen["body"]
