@@ -38,38 +38,29 @@ def test_token_is_ours_not_the_users_session(issued):
     assert issued["scope"] == "openid profile mcp:read"
 
 
-def test_approval_sends_the_browser_to_keycloak_first(client):
+def test_approval_returns_tool_code_without_exposing_keycloak(client):
     client_id = register(client).json()["client_id"]
     consent = query_of(authorize(client, client_id).headers["location"])["consent_token"]
     url = decide(client, consent).json()["redirect_url"]
-    assert url.startswith("https://kc.test/auth?")
-    assert "/oauth/keycloak/callback" in url
+    assert url.startswith("http://127.0.0.1:4321/callback?")
+    assert "code" in query_of(url)
 
 
-def test_someone_else_signing_in_at_keycloak_is_refused(client, keycloak):
+def test_subject_mismatch_from_keycloak_is_refused(client, keycloak):
     client_id = register(client).json()["client_id"]
     consent = query_of(authorize(client, client_id).headers["location"])["consent_token"]
-    url = decide(client, consent).json()["redirect_url"]
     keycloak.signs_in_as = "attacker"
-    back = keycloak_return(client, url)
-    assert query_of(back.headers["location"])["error"] == "access_denied"
+    url = decide(client, consent).json()["redirect_url"]
+    assert query_of(url)["error"] == "access_denied"
     assert keycloak.revoked, "the unwanted Keycloak session must be ended"
 
 
-def test_cancelling_at_keycloak_tells_the_tool(client):
+def test_keycloak_unavailable_on_consent_tells_the_tool(client, keycloak):
     client_id = register(client).json()["client_id"]
     consent = query_of(authorize(client, client_id).headers["location"])["consent_token"]
+    keycloak.goes_down()
     url = decide(client, consent).json()["redirect_url"]
-    back = keycloak_return(client, url, error="access_denied")
-    assert query_of(back.headers["location"]) == {"error": "access_denied", "state": "xyz"}
-
-
-def test_keycloak_return_cannot_be_replayed(client):
-    client_id = register(client).json()["client_id"]
-    consent = query_of(authorize(client, client_id).headers["location"])["consent_token"]
-    url = decide(client, consent).json()["redirect_url"]
-    assert keycloak_return(client, url).status_code == 302
-    assert keycloak_return(client, url).status_code == 400
+    assert query_of(url) == {"error": "temporarily_unavailable", "state": "xyz"}
 
 
 def test_refresh_rotates_and_reuse_kills_the_grant(client, issued):
