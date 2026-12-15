@@ -24,6 +24,8 @@ env:
   LOG_LEVEL: INFO
   IDENTITY_VERIFY_SSL: "false"
   KAFKA_ENABLED: "true"
+  IDENTITY_PUBLIC_URL: "https://am-preprod.asrax.in/identity"
+  AUTH_UI_BASE_URL: "https://am-preprod.asrax.in"
 
 # Preprod app host only — am.asrax.in is owned by prod (no Host collision)
 ingress:
