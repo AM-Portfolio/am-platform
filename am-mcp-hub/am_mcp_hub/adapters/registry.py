@@ -11,6 +11,13 @@ from am_mcp_hub.adapters.upstream_mcp import build_upstream_tools
 from am_mcp_hub.services import local_creds
 from am_mcp_hub.services.auth import AuthContext, is_platform_admin
 from am_mcp_hub.services.catalog import EnabledIntegration
+from am_mcp_hub.services.plugin_registry import list_plugins
+from am_mcp_hub.services.role_catalog import ROLE_AM_ADMIN, canonicalize_roles
+
+_STAFF_READ = ("am-user", "am-viewer", "team-platform", "team-apps", "am-ops", "am-admin")
+_DEV_WRITE = ("team-apps", "am-ops", "am-admin")
+_OPS = ("am-ops", "team-platform", "am-admin")
+_QA = ("access-qa-portal", "am-ops", "am-admin")
 
 ToolHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -20,13 +27,15 @@ def is_tool_allowed(ctx: AuthContext, tool: dict[str, Any]) -> bool:
     required_scope = str(tool.get("required_scope") or "mcp:tools")
     if required_scope not in ctx.scopes:
         return False
-    if is_platform_admin(ctx) or "admin" in ctx.roles:
+    if is_platform_admin(ctx):
         return True
     visibility = str(tool.get("visibility") or "internal")
     if visibility == "public":
         return True
-    required_roles = tuple(tool.get("required_roles") or ("platform_admin",))
-    return any(r in ctx.roles for r in required_roles)
+    user_roles = set(canonicalize_roles(ctx.roles))
+    required_roles = tuple(tool.get("required_roles") or (ROLE_AM_ADMIN,))
+    required_norm = set(canonicalize_roles(required_roles))
+    return bool(user_roles & required_norm)
 
 
 def _tool(
@@ -36,8 +45,9 @@ def _tool(
     properties: dict[str, Any] | None = None,
     *,
     visibility: str = "internal",
-    required_roles: tuple[str, ...] = ("platform_admin",),
+    required_roles: tuple[str, ...] = (ROLE_AM_ADMIN,),
     required_scope: str = "mcp:tools",
+    plugin: str = "platform",
 ) -> dict[str, Any]:
     return {
         "name": name,
@@ -51,6 +61,7 @@ def _tool(
         "visibility": visibility,
         "required_roles": required_roles,
         "required_scope": required_scope,
+        "plugin": plugin,
     }
 
 
@@ -71,11 +82,37 @@ async def build_tools(
             },
         }
 
+    async def plugin_status(_: dict[str, Any]) -> dict[str, Any]:
+        plugins = []
+        for spec in list_plugins():
+            plugins.append(
+                {
+                    "id": spec.id,
+                    "enabled": spec.enabled,
+                    "host_slugs": list(spec.host_slugs),
+                    "upstream_slugs": list(spec.upstream_slugs),
+                }
+            )
+        return {"ok": True, "plugins": plugins}
+
     tools.append(
         _tool(
             "hub_status",
-            "List enabled AM MCP Hub integrations and whether Vault refs are set",
+            "List enabled AM MCP Hub integrations and whether Vault refs are set (no secret values)",
             hub_status,
+            required_roles=_STAFF_READ,
+            required_scope="mcp:read",
+            plugin="platform",
+        )
+    )
+    tools.append(
+        _tool(
+            "plugin_status",
+            "List domain MCP plugins and mapped host/upstream slugs (configuration status)",
+            plugin_status,
+            required_roles=_STAFF_READ,
+            required_scope="mcp:read",
+            plugin="platform",
         )
     )
 
@@ -120,42 +157,57 @@ async def build_tools(
                 "catalog_overview",
                 "Counts and names for mounted asrax skills, agents, rules, and MCP launchers",
                 catalog_overview,
+                required_roles=_STAFF_READ,
+                required_scope="mcp:read",
+                plugin="platform",
             ),
             _tool(
                 "list_skills",
                 "List all SKILL.md entries from ~/.asrax and ~/.am (Docker mount)",
                 list_skills,
+                required_roles=_STAFF_READ,
                 required_scope="mcp:read",
+                plugin="platform",
             ),
             _tool(
                 "get_skill",
                 "Read full skill markdown + frontmatter by name",
                 get_skill,
                 {"name": {"type": "string", "description": "Skill folder / frontmatter name"}},
+                required_roles=_STAFF_READ,
                 required_scope="mcp:read",
+                plugin="platform",
             ),
             _tool(
                 "list_agents",
                 "List agent markdown files from mounted asrax homes",
                 list_agents,
+                required_roles=_STAFF_READ,
                 required_scope="mcp:read",
+                plugin="platform",
             ),
             _tool(
                 "get_agent",
                 "Read one agent file by name or relative path",
                 get_agent,
                 {"name": {"type": "string"}, "rel": {"type": "string"}},
+                required_roles=_STAFF_READ,
                 required_scope="mcp:read",
+                plugin="platform",
             ),
             _tool(
                 "list_rules",
                 "List Cursor rules (.mdc/.md) from mounted asrax homes",
                 list_rules,
+                required_roles=_DEV_WRITE,
+                plugin="platform",
             ),
             _tool(
                 "list_mcp_launchers",
                 "List host *-mcp.cmd / .ps1 launchers (metadata; run on host or via am ai inspect)",
                 list_mcp_launchers,
+                required_roles=_DEV_WRITE,
+                plugin="platform",
             ),
         ]
     )
@@ -261,18 +313,30 @@ async def build_tools(
 
     tools.extend(
         [
-            _tool("task_list", "List asrax work tasks", task_list),
+            _tool(
+                "task_list",
+                "List asrax work tasks",
+                task_list,
+                required_roles=_DEV_WRITE,
+                required_scope="mcp:read",
+                plugin="platform",
+            ),
             _tool(
                 "task_get",
                 "Get one task by id",
                 task_get,
                 {"task_id": {"type": "string"}},
+                required_roles=_DEV_WRITE,
+                required_scope="mcp:read",
+                plugin="platform",
             ),
             _tool(
                 "task_claim",
                 "Claim a task phase for IDE work",
                 task_claim,
                 {"task_id": {"type": "string"}, "phase": {"type": "string"}},
+                required_roles=_DEV_WRITE,
+                plugin="platform",
             ),
             _tool(
                 "task_add_step",
@@ -286,6 +350,8 @@ async def build_tools(
                     "tool_name": {"type": "string"},
                     "ok": {"type": "boolean"},
                 },
+                required_roles=_DEV_WRITE,
+                plugin="platform",
             ),
             _tool(
                 "task_set_analysis",
@@ -297,6 +363,8 @@ async def build_tools(
                     "suggested_profile": {"type": "string"},
                     "rationale": {"type": "string"},
                 },
+                required_roles=_DEV_WRITE,
+                plugin="platform",
             ),
             _tool(
                 "task_complete_phase",
@@ -308,6 +376,8 @@ async def build_tools(
                     "ok": {"type": "boolean"},
                     "summary": {"type": "string"},
                 },
+                required_roles=_DEV_WRITE,
+                plugin="platform",
             ),
             _tool(
                 "task_complete",
@@ -318,6 +388,8 @@ async def build_tools(
                     "ok": {"type": "boolean"},
                     "summary": {"type": "string"},
                 },
+                required_roles=_DEV_WRITE,
+                plugin="platform",
             ),
         ]
     )
@@ -359,6 +431,8 @@ async def build_tools(
                     "GitHub /user (uses local GITHUB_TOKEN when token arg omitted)",
                     github_whoami,
                     {"token": {"type": "string"}},
+                    required_roles=_DEV_WRITE,
+                    plugin="developer",
                 )
             )
 
@@ -372,8 +446,11 @@ async def build_tools(
             tools.append(
                 _tool(
                     "vault_health",
-                    f"Vault sys/health against {settings.vault_addr}",
+                    f"Vault sys/health against {settings.vault_addr} (no secret values)",
                     vault_health,
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="platform",
                 )
             )
 
@@ -409,6 +486,9 @@ async def build_tools(
                     f"List models from {settings.litellm_url}",
                     litellm_models,
                     {"master_key": {"type": "string"}},
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="platform",
                 )
             )
 
@@ -421,7 +501,14 @@ async def build_tools(
                     return {"ok": resp.status_code < 500, "status": resp.status_code, "url": f"{base}/health", "body": resp.text[:2000]}
 
             tools.append(
-                _tool("qa_agent_health", "QA agent health endpoint", qa_health)
+                _tool(
+                    "qa_agent_health",
+                    "QA agent health endpoint",
+                    qa_health,
+                    required_roles=_QA,
+                    required_scope="mcp:read",
+                    plugin="developer",
+                )
             )
 
         elif integ.adapter_type == "tool_agent":
@@ -433,7 +520,14 @@ async def build_tools(
                     return {"ok": resp.status_code < 500, "status": resp.status_code, "url": f"{base}/health", "body": resp.text[:2000]}
 
             tools.append(
-                _tool("tool_agent_health", "Tool agent health endpoint", tool_health)
+                _tool(
+                    "tool_agent_health",
+                    "Tool agent health endpoint",
+                    tool_health,
+                    required_roles=_DEV_WRITE,
+                    required_scope="mcp:read",
+                    plugin="developer",
+                )
             )
 
         elif integ.adapter_type == "google_workspace":

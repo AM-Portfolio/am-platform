@@ -106,8 +106,17 @@ async def oauth_protected_resource(request: Request, path: str = ""):
     """RFC 9728 metadata pointing MCP clients to am-identity OAuth 2.1."""
     base = (settings.public_base_url or str(request.base_url)).rstrip("/")
     identity_base = settings.identity_url.rstrip("/")
+    resource = f"{base}/mcp"
+    cleaned = (path or "").strip("/")
+    if cleaned.startswith("mcp/"):
+        plugin = cleaned[len("mcp/") :].strip("/")
+        if plugin:
+            resource = f"{base}/mcp/{plugin}"
+    elif cleaned and cleaned != "mcp":
+        # path like "mcp/marketing" already handled; bare plugin segment ignored
+        pass
     return {
-        "resource": f"{base}/mcp",
+        "resource": resource,
         "authorization_servers": [identity_base],
         "bearer_methods_supported": ["header"],
         "scopes_supported": ["openid", "profile", "mcp:read", "mcp:create", "mcp:tools"],

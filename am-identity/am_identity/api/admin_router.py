@@ -19,17 +19,33 @@ from am_platform_security import AuthContext, require_any_roles
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 _ASSIGNABLE_ROLES: dict[str, str] = {
-    "user": "Standard portal user",
-    "viewer": "Read-only access across AM apps",
-    "admin": "Manage users and roles",
-    "super_admin": "Break-glass enterprise owner",
+    "am-user": "Standard signed-in user",
+    "am-viewer": "Read-oriented staff",
+    "am-ops": "Day-2 operators",
+    "am-admin": "Break-glass enterprise admin",
+    "team-platform": "Platform / infra eng",
+    "team-apps": "Product / app eng",
+    "team-data": "Data / docs eng",
+    "marketing": "Marketing Studio and agent APIs",
+    "access-asrax-studio": "ASRAX Studio operators and designers",
+    "access-qa-portal": "AM QA Portal",
+    "access-corp-docs": "Corp docs / corp MCP",
+    "access-grafana-viewer": "Grafana read",
+    "access-grafana-editor": "Grafana edit",
+    "access-grafana-admin": "Grafana admin",
+    "access-bytebase-user": "Bytebase user",
+    "access-bytebase-dba": "Bytebase DBA",
+    "access-minio-read": "MinIO read",
+    "access-minio-write": "MinIO write",
+    "access-kafka-ui": "Kafka UI / ops checks",
 }
 _HUMAN_ROLES = frozenset(_ASSIGNABLE_ROLES)
-_ADMIN_GUARD = require_any_roles(["admin", "super_admin"])
+_ADMIN_GUARD = require_any_roles(["am-admin", "admin", "super_admin"])
 
 
 def _is_super_admin(context: AuthContext) -> bool:
-    return "super_admin" in set(context.roles)
+    roles = set(context.roles)
+    return bool(roles & {"am-admin", "super_admin"})
 
 
 def _validate_role_names(roles: list[str], *, actor: AuthContext) -> list[str]:
@@ -45,7 +61,7 @@ def _validate_role_names(roles: list[str], *, actor: AuthContext) -> list[str]:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Unknown or non-assignable role: {name}",
             )
-        if name == "super_admin" and not _is_super_admin(actor):
+        if name in {"super_admin", "am-admin"} and not _is_super_admin(actor):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only super_admin may grant or revoke super_admin",
@@ -56,7 +72,7 @@ def _validate_role_names(roles: list[str], *, actor: AuthContext) -> list[str]:
 def _ensure_human_roles(roles: list[str]) -> list[str]:
     human = [r for r in roles if r in _HUMAN_ROLES]
     if not human:
-        return ["user"]
+        return ["am-user"]
     return human
 
 
@@ -172,17 +188,19 @@ async def replace_roles(
 ):
     current = await provider.get_user_realm_roles(user_id)
     if (
-        "super_admin" in current
+        ("super_admin" in current or "am-admin" in current)
         and "super_admin" not in payload.roles
+        and "am-admin" not in payload.roles
         and not _is_super_admin(context)
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only super_admin may revoke super_admin",
+            detail="Only am-admin may revoke am-admin",
         )
     if (
         context.subject == user_id
-        and "admin" in current
+        and ("am-admin" in current or "admin" in current)
+        and "am-admin" not in payload.roles
         and "admin" not in payload.roles
     ):
         remaining_admins = await _count_admins(provider)
@@ -220,8 +238,8 @@ async def remove_role(
     if role not in current:
         return AdminUserSummary(**await provider.get_user(user_id))
     remaining = _ensure_human_roles([r for r in current if r != role])
-    if context.subject == user_id and role in {"admin", "super_admin"}:
-        if role == "admin":
+    if context.subject == user_id and role in {"admin", "super_admin", "am-admin"}:
+        if role in {"admin", "am-admin"}:
             remaining_admins = await _count_admins(provider)
             if remaining_admins <= 1:
                 raise HTTPException(
@@ -237,5 +255,5 @@ async def _count_admins(provider: IIdentityProvider) -> int:
     return sum(
         1
         for u in users
-        if "admin" in u.get("roles", []) or "super_admin" in u.get("roles", [])
+        if set(u.get("roles", [])) & {"admin", "super_admin", "am-admin"}
     )

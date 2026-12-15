@@ -93,14 +93,17 @@ async def test_env_writer_keeps_env_access_only():
 
 
 @pytest.mark.asyncio
-async def test_ordinary_user_sees_no_internal_tools_or_skills():
-    hidden = {"list_skills", "get_skill", "list_agents", "get_agent", "hub_status"}
+async def test_ordinary_user_sees_reads_but_not_write_tools():
+    write_hidden = {"task_claim", "task_complete", "list_rules", "list_mcp_launchers"}
     async with await _client("viewer") as client:
         listed = (await client.post("/mcp", json=_rpc("tools/list"))).json()
-        assert hidden.isdisjoint(t["name"] for t in listed["result"]["tools"])
+        names = {t["name"] for t in listed["result"]["tools"]}
+        assert "list_skills" in names
+        assert write_hidden.isdisjoint(names)
 
         rest = (await client.get("/mcp/tools")).json()
-        assert hidden.isdisjoint(t["name"] for t in rest["tools"])
+        rest_names = {t["name"] for t in rest["tools"]}
+        assert write_hidden.isdisjoint(rest_names)
 
         for name in ("skill_detail", "catalog_overview"):
             got = await client.post(
@@ -114,12 +117,13 @@ async def test_ordinary_user_cannot_use_ide_routes_to_get_around_roles():
     async with await _client("viewer") as client:
         run = await client.post(
             "/api/v1/ide/tools/execute",
-            json={"name": "hub_status", "arguments": {}, "approved": True},
+            json={"name": "task_claim", "arguments": {"task_id": "x"}, "approved": True},
         )
         assert run.status_code == 403
 
         boot = (await client.get("/api/v1/ide/bootstrap")).json()
-        assert "hub_status" not in [t["name"] for t in boot["mcp"]["tools"]]
+        boot_names = [t["name"] for t in boot["mcp"]["tools"]]
+        assert "task_claim" not in boot_names
         assert boot["agents"] == []
         assert boot["catalog"] == {}
 

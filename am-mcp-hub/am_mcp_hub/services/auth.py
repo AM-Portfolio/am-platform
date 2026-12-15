@@ -14,9 +14,16 @@ from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.core.database import get_db_session
 from am_mcp_hub.models.db import Organization, User
 from am_mcp_hub.services import mcp_tokens, rate_limit
+from am_mcp_hub.services.role_catalog import (
+    ROLE_AM_ADMIN,
+    ROLE_AM_VIEWER,
+    is_am_admin,
+    normalize_roles,
+)
 
-ROLE_PLATFORM_ADMIN = "platform_admin"
-ROLE_VIEWER = "viewer"
+# Legacy names kept for imports; prefer am-admin / am-viewer via role_catalog.
+ROLE_PLATFORM_ADMIN = ROLE_AM_ADMIN
+ROLE_VIEWER = ROLE_AM_VIEWER
 ENVS = ("dev", "preprod", "prod")
 USER_LIMIT = 120  # MCP calls a minute for one signed-in user
 BAD_CALL_LIMIT = 300  # calls a minute without a valid token from one address
@@ -68,7 +75,7 @@ def resolve_roles(
     role_map_raw: str = "",
 ) -> tuple[str, ...]:
     if is_admin_token or is_bypass:
-        return (ROLE_PLATFORM_ADMIN,)
+        return normalize_roles((ROLE_AM_ADMIN,))
     role_map = parse_role_map(role_map_raw)
     found: list[str] = []
     if email:
@@ -76,15 +83,12 @@ def resolve_roles(
     if not found:
         found = list(role_map.get(subject.strip().lower()) or [])
     if not found:
-        return (ROLE_VIEWER,)
-    # Always include viewer so GETs remain allowed for writers.
-    if ROLE_VIEWER not in found and ROLE_PLATFORM_ADMIN not in found:
-        found.append(ROLE_VIEWER)
-    return tuple(dict.fromkeys(found))
+        return normalize_roles((ROLE_AM_VIEWER,))
+    return normalize_roles(found)
 
 
 def is_platform_admin(ctx: AuthContext) -> bool:
-    return ROLE_PLATFORM_ADMIN in ctx.roles
+    return is_am_admin(ctx.roles)
 
 
 def can_write_env(ctx: AuthContext, env: str) -> bool:
@@ -238,7 +242,7 @@ async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
         email=email_s,
         role_map_raw=settings.hub_role_map,
     )
-    merged_roles = tuple(dict.fromkeys([*mapped_roles, *identity_roles]))
+    merged_roles = normalize_roles([*mapped_roles, *identity_roles])
     ctx = AuthContext(
         subject=subject,
         org_slug=settings.default_org_slug,
@@ -316,7 +320,7 @@ async def _mcp_context(request: Request, session: AsyncSession, token: str) -> A
         org_slug=settings.default_org_slug,
         email=verified.email,
         token=verified.downstream_token,  # what upstream services receive
-        roles=tuple(dict.fromkeys([*mapped, *verified.roles])),
+        roles=normalize_roles([*mapped, *verified.roles]),
         scopes=verified.scopes,
     )
     await _ensure_user(session, ctx)
