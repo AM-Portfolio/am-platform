@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Awaitable, Callable
 
 import httpx
+from am_mcp_core import is_env_action_allowed
 
 from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.adapters.upstream_mcp import build_upstream_tools
@@ -22,20 +23,33 @@ _QA = ("access-qa-portal", "am-ops", "am-admin")
 ToolHandler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
-def is_tool_allowed(ctx: AuthContext, tool: dict[str, Any]) -> bool:
-    """Default-deny RBAC + scope check for MCP tools."""
+def is_tool_allowed(
+    ctx: AuthContext,
+    tool: dict[str, Any],
+    *,
+    env: str | None = None,
+) -> bool:
+    """Default-deny per-env RBAC + scope check for MCP tools."""
     required_scope = str(tool.get("required_scope") or "mcp:tools")
     if required_scope not in ctx.scopes:
         return False
     if is_platform_admin(ctx):
         return True
+    active_env = env or get_settings().app_env
+    plugin = str(tool.get("plugin") or "platform")
+    is_write = required_scope in ("mcp:write", "mcp:create") or bool(tool.get("is_write"))
+    user_roles = set(canonicalize_roles(ctx.roles))
+    # Live users (am-user only) are strictly isolated to prod finance (am-fin-agent), even for public tools.
+    if user_roles == {"am-user"} and not (active_env == "prod" and plugin == "finance"):
+        return False
     visibility = str(tool.get("visibility") or "internal")
     if visibility == "public":
         return True
-    user_roles = set(canonicalize_roles(ctx.roles))
     required_roles = tuple(tool.get("required_roles") or (ROLE_AM_ADMIN,))
     required_norm = set(canonicalize_roles(required_roles))
-    return bool(user_roles & required_norm)
+    if not (user_roles & required_norm):
+        return False
+    return is_env_action_allowed(active_env, user_roles, plugin, is_write=is_write)
 
 
 def _tool(
@@ -530,10 +544,179 @@ async def build_tools(
                 )
             )
 
+        elif integ.adapter_type == "grafana":
+
+            async def grafana_health(_: dict[str, Any]) -> dict[str, Any]:
+                base = settings.grafana_url.rstrip("/")
+                url = f"{base}/api/health"
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.get(url)
+                    body: Any
+                    try:
+                        body = resp.json()
+                    except Exception:
+                        body = resp.text[:2000]
+                    return {"ok": resp.status_code < 500, "status": resp.status_code, "url": url, "body": body}
+
+            tools.append(
+                _tool(
+                    "grafana_health",
+                    f"Grafana /api/health against {settings.grafana_url}",
+                    grafana_health,
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="observability",
+                )
+            )
+
+        elif integ.adapter_type == "prometheus":
+
+            async def prometheus_health(_: dict[str, Any]) -> dict[str, Any]:
+                base = settings.prometheus_url.rstrip("/")
+                url = f"{base}/-/healthy"
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.get(url)
+                    return {
+                        "ok": resp.status_code < 500,
+                        "status": resp.status_code,
+                        "url": url,
+                        "body": resp.text[:2000],
+                    }
+
+            tools.append(
+                _tool(
+                    "prometheus_health",
+                    f"Prometheus /-/healthy against {settings.prometheus_url}",
+                    prometheus_health,
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="observability",
+                )
+            )
+
+        elif integ.adapter_type == "langfuse":
+
+            async def langfuse_health(_: dict[str, Any]) -> dict[str, Any]:
+                base = settings.langfuse_url.rstrip("/")
+                url = f"{base}/api/public/health"
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.get(url)
+                    body: Any
+                    try:
+                        body = resp.json()
+                    except Exception:
+                        body = resp.text[:2000]
+                    return {"ok": resp.status_code < 500, "status": resp.status_code, "url": url, "body": body}
+
+            tools.append(
+                _tool(
+                    "langfuse_health",
+                    f"Langfuse /api/public/health against {settings.langfuse_url}",
+                    langfuse_health,
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="observability",
+                )
+            )
+
+        elif integ.adapter_type == "argocd":
+
+            async def argocd_version(_: dict[str, Any]) -> dict[str, Any]:
+                base = settings.argocd_url.rstrip("/")
+                url = f"{base}/api/version"
+                async with httpx.AsyncClient(timeout=15.0, verify=False) as client:
+                    resp = await client.get(url)
+                    body: Any
+                    try:
+                        body = resp.json()
+                    except Exception:
+                        body = resp.text[:2000]
+                    return {"ok": resp.status_code < 500, "status": resp.status_code, "url": url, "body": body}
+
+            tools.append(
+                _tool(
+                    "argocd_version",
+                    f"Argo CD /api/version against {settings.argocd_url}",
+                    argocd_version,
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="infra",
+                )
+            )
+
+        elif integ.adapter_type == "minio":
+
+            async def minio_health(_: dict[str, Any]) -> dict[str, Any]:
+                base = settings.minio_url.rstrip("/")
+                url = f"{base}/minio/health/live"
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    resp = await client.get(url)
+                    return {
+                        "ok": resp.status_code < 500,
+                        "status": resp.status_code,
+                        "url": url,
+                        "body": resp.text[:2000],
+                    }
+
+            tools.append(
+                _tool(
+                    "minio_health",
+                    f"MinIO /minio/health/live against {settings.minio_url}",
+                    minio_health,
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="infra",
+                )
+            )
+
+        elif integ.adapter_type == "kafka":
+
+            async def kafka_ping(_: dict[str, Any]) -> dict[str, Any]:
+                import asyncio
+
+                raw = (settings.kafka_bootstrap or "").strip()
+                host, _, port_s = raw.partition(":")
+                port = int(port_s or "9092")
+                if not host:
+                    return {"ok": False, "error": "KAFKA_BOOTSTRAP unset"}
+                try:
+                    _reader, writer = await asyncio.wait_for(
+                        asyncio.open_connection(host, port),
+                        timeout=5.0,
+                    )
+                    writer.close()
+                    try:
+                        await writer.wait_closed()
+                    except Exception:
+                        pass
+                    return {"ok": True, "host": host, "port": port, "bootstrap": raw}
+                except Exception as exc:
+                    return {"ok": False, "host": host, "port": port, "bootstrap": raw, "error": str(exc)}
+
+            tools.append(
+                _tool(
+                    "kafka_ping",
+                    f"TCP ping Kafka bootstrap {settings.kafka_bootstrap}",
+                    kafka_ping,
+                    required_roles=_OPS,
+                    required_scope="mcp:read",
+                    plugin="infra",
+                )
+            )
+
         elif integ.adapter_type == "google_workspace":
             from am_mcp_hub.adapters.google_workspace import append_google_workspace_tools
 
             await append_google_workspace_tools(tools, settings=settings, integ=integ)
 
+    from am_mcp_hub.adapters.business_data import build_business_and_data_tools
+    from am_mcp_hub.adapters.notifications_obs import build_notifications_and_tempo_tools
+    from am_mcp_hub.adapters.ops_infra import build_ops_and_release_tools
+    from am_mcp_hub.adapters.workflows_dev import build_workflows_and_dev_tools
+
+    tools.extend(build_notifications_and_tempo_tools())
+    tools.extend(build_workflows_and_dev_tools())
+    tools.extend(build_ops_and_release_tools())
+    tools.extend(build_business_and_data_tools())
     tools.extend(await build_upstream_tools(user_token=user_token))
     return tools

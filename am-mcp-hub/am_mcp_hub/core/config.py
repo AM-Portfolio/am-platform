@@ -18,7 +18,11 @@ class HubSettings(BaseSettings):
     default_org_slug: str = "asrax"
     default_org_name: str = "Asrax"
 
+    # Public identity base (OAuth discovery / browser redirects).
     identity_url: str = "https://am.asrax.in/identity"
+    # Optional in-cluster identity for server-side /users/me and token verify.
+    # When unset, identity_url is used for those calls too.
+    identity_internal_url: str = ""
     # When set, Bearer tokens are accepted if they match (local/dev only).
     hub_dev_bypass_auth: bool = False
     hub_admin_token: str = ""
@@ -37,6 +41,12 @@ class HubSettings(BaseSettings):
     litellm_url: str = "https://litellm.munish.org"
     litellm_master_key: str = ""
     vault_addr: str = "https://vault.asrax.in"
+    grafana_url: str = "https://grafana.asrax.in"
+    prometheus_url: str = "https://prometheus.asrax.in"
+    langfuse_url: str = "https://langfuse.asrax.in"
+    argocd_url: str = "https://argocd.asrax.in"
+    minio_url: str = "https://minio.asrax.in"
+    kafka_bootstrap: str = "kafka.asrax.in:9092"
     qa_agent_base_url: str = "https://am-dev.asrax.in/qa"
     tool_agent_base_url: str = "https://am-dev.asrax.in/tools"
     # workspace-mcp Streamable HTTP (docker-compose publishes :8000)
@@ -62,3 +72,9 @@ class HubSettings(BaseSettings):
 @lru_cache
 def get_settings() -> HubSettings:
     return HubSettings()
+
+
+def identity_api_base(settings: HubSettings | None = None) -> str:
+    """Base URL the hub process uses to call identity (prefer in-cluster)."""
+    s = settings or get_settings()
+    return (s.identity_internal_url or s.identity_url).rstrip("/")

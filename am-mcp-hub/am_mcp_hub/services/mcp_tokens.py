@@ -70,7 +70,9 @@ async def _get_service_token(client: httpx.AsyncClient) -> str:
 
 async def _ask_identity(token: str, resource: str) -> dict:
     global _service_token
-    url = f"{get_settings().identity_url.rstrip('/')}/internal/mcp-tokens/verify"
+    from am_mcp_hub.core.config import identity_api_base
+
+    url = f"{identity_api_base()}/internal/mcp-tokens/verify"
     try:
         async with httpx.AsyncClient(timeout=20.0, transport=_transport) as client:
             service = await _get_service_token(client)

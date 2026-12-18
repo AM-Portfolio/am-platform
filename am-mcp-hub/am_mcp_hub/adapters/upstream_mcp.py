@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urljoin
 
 import httpx
+from am_mcp_core import cluster_service_url, normalize_env
 
 _CACHE_TTL_SECONDS = 60.0
 _TOOLS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
@@ -33,80 +34,117 @@ class UpstreamServerConfig:
     plugin: str = "platform"
 
 
-DEFAULT_UPSTREAMS: tuple[UpstreamServerConfig, ...] = (
-    UpstreamServerConfig(
-        slug="mkt-agent",
-        url="http://am-mkt-agents-dev.am-agents-dev.svc.cluster.local:8160/mcp",
-        prefix="mkt",
-        visibility="subscriber",
-        required_roles=("marketing", "am-ops", "am-admin"),
-        plugin="marketing",
-    ),
-    UpstreamServerConfig(
-        slug="asrax-studio",
-        url="http://asrax-studio-dev.am-apps-dev.svc.cluster.local:8765/mcp",
-        prefix="studio",
-        visibility="subscriber",
-        required_roles=("marketing", "access-asrax-studio", "am-ops", "am-admin"),
-        plugin="marketing",
-    ),
-    UpstreamServerConfig(
-        slug="am-qa-agent",
-        url="http://am-qa-agents-dev.am-agents-dev.svc.cluster.local:8150/mcp",
-        prefix="qa",
-        visibility="internal",
-        required_roles=("access-qa-portal", "am-ops", "am-admin"),
-        plugin="developer",
-    ),
-    UpstreamServerConfig(
-        slug="am-mcp-server",
-        url="http://am-mcp-server-dev.am-agents-dev.svc.cluster.local:8080/sse",
-        prefix="core",
-        visibility="internal",
-        required_roles=("am-ops", "team-apps", "am-admin"),
-        plugin="finance",
-    ),
-    UpstreamServerConfig(
-        slug="postiz",
-        url="http://postiz.am-apps-dev.svc.cluster.local:5000/mcp",
-        prefix="postiz",
-        visibility="subscriber",
-        required_roles=("marketing", "am-ops", "am-admin"),
-        auth_mode="bearer_env",
-        auth_env="POSTIZ_API_KEY",
-        plugin="marketing",
-    ),
-    UpstreamServerConfig(
-        slug="am-fin-agent",
-        url="http://am-fin-agent-dev.am-agents-dev.svc.cluster.local:8090/ai/mcp",
-        prefix="fin",
-        visibility="internal",
-        required_roles=("team-apps", "am-ops", "am-admin"),
-        plugin="finance",
-    ),
-    UpstreamServerConfig(
-        slug="am-support-agent",
-        url="http://am-support-agent-dev.am-agents-dev.svc.cluster.local:8080/mcp",
-        prefix="support",
-        visibility="internal",
-        required_roles=("am-ops", "am-admin"),
-        plugin="support",
-    ),
-    UpstreamServerConfig(
-        slug="am-tool-agent",
-        url="http://am-tool-agent-dev.am-agents-dev.svc.cluster.local:8080/mcp",
-        prefix="tools",
-        visibility="internal",
-        required_roles=("team-apps", "am-ops", "am-admin"),
-        plugin="developer",
-    ),
-)
+def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfig, ...]:
+    """Build env-scoped in-cluster upstream MCP server configs."""
+    active_env = normalize_env(env or os.getenv("HUB_ENV") or os.getenv("APP_ENV") or "dev")
+    return (
+        UpstreamServerConfig(
+            slug="mkt-agent",
+            url=cluster_service_url("am-mkt-agents", "am-agents", 8160, path="/mcp", env=active_env),
+            prefix="mkt",
+            visibility="subscriber",
+            required_roles=("marketing", "am-ops", "am-admin"),
+            plugin="marketing",
+        ),
+        UpstreamServerConfig(
+            slug="asrax-studio",
+            url=cluster_service_url("asrax-studio", "am-apps", 8765, path="/mcp", env=active_env),
+            prefix="studio",
+            visibility="subscriber",
+            required_roles=("marketing", "access-asrax-studio", "am-ops", "am-admin"),
+            plugin="marketing",
+        ),
+        UpstreamServerConfig(
+            slug="am-dev-agent",
+            url=cluster_service_url("am-dev-agent", "am-agents", 8140, path="/mcp", env=active_env),
+            prefix="dev_agent",
+            visibility="internal",
+            required_roles=("team-apps", "team-platform", "am-ops", "am-admin"),
+            plugin="developer",
+        ),
+        UpstreamServerConfig(
+            slug="am-qa-agent",
+            url=cluster_service_url("am-qa-agents", "am-agents", 8150, path="/mcp", env=active_env),
+            prefix="qa",
+            visibility="internal",
+            required_roles=("access-qa-portal", "team-apps", "am-ops", "am-admin"),
+            plugin="developer",
+        ),
+        UpstreamServerConfig(
+            slug="am-mcp-server",
+            url=cluster_service_url("am-mcp-server", "am-agents", 8080, path="/sse", env=active_env),
+            prefix="core",
+            visibility="internal",
+            required_roles=("am-ops", "team-apps", "team-platform", "am-admin"),
+            plugin="platform",
+        ),
+        UpstreamServerConfig(
+            slug="postiz",
+            url=f"http://postiz.am-apps-{active_env}.svc.cluster.local:5000/mcp",
+            prefix="postiz",
+            visibility="subscriber",
+            required_roles=("marketing", "am-ops", "am-admin"),
+            auth_mode="bearer_env",
+            auth_env="POSTIZ_API_KEY",
+            plugin="marketing",
+        ),
+        UpstreamServerConfig(
+            slug="am-fin-agent",
+            url=cluster_service_url("am-fin-agent", "am-agents", 8090, path="/ai/mcp", env=active_env),
+            prefix="fin",
+            visibility="subscriber",
+            required_roles=("am-user", "team-apps", "am-ops", "am-admin"),
+            plugin="finance",
+        ),
+        UpstreamServerConfig(
+            slug="am-support-agent",
+            url=cluster_service_url("am-support-agent", "am-agents", 8080, path="/mcp", env=active_env),
+            prefix="support",
+            visibility="internal",
+            required_roles=("am-ops", "am-admin"),
+            plugin="support",
+        ),
+        UpstreamServerConfig(
+            slug="am-tool-agent",
+            url=cluster_service_url("am-tool-agent", "am-agents", 8080, path="/mcp", env=active_env),
+            prefix="tools",
+            visibility="internal",
+            required_roles=("team-apps", "am-ops", "am-admin"),
+            plugin="developer",
+        ),
+        UpstreamServerConfig(
+            slug="jarvis-api",
+            url=cluster_service_url("jarvis-api", "am-agents", 8000, path="/mcp", env=active_env),
+            prefix="jarvis",
+            visibility="internal",
+            required_roles=(
+                "jarvis-viewer",
+                "jarvis-operator",
+                "jarvis-approver",
+                "jarvis-admin",
+                "jarvis-prod-approver",
+                "am-admin",
+            ),
+            plugin="jarvis",
+        ),
+        UpstreamServerConfig(
+            slug="gitnexus",
+            url=os.getenv("GITNEXUS_MCP_URL", "https://gitnexus.asrax.in/api/mcp"),
+            prefix="gitnexus",
+            visibility="internal",
+            required_roles=("team-apps", "team-platform", "am-ops", "am-admin"),
+            plugin="developer",
+        ),
+    )
+
+
+DEFAULT_UPSTREAMS: tuple[UpstreamServerConfig, ...] = build_default_upstreams("dev")
 
 
 def load_upstreams() -> list[UpstreamServerConfig]:
     raw = os.getenv("HUB_UPSTREAM_SERVERS", "").strip()
     if not raw:
-        return [u for u in DEFAULT_UPSTREAMS if u.enabled]
+        return [u for u in build_default_upstreams() if u.enabled]
     try:
         items = json.loads(raw)
         out: list[UpstreamServerConfig] = []
@@ -272,7 +310,7 @@ async def fetch_upstream_tools(
         if upstream.url.rstrip("/").endswith("/sse"):
             data = await _sse_rpc(upstream, "tools/list", {}, user_token, timeout=5.0)
         else:
-            async with httpx.AsyncClient(timeout=2.5) as client:
+            async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(
                     upstream.url,
                     headers=_auth_headers(upstream, user_token),

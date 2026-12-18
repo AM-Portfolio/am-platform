@@ -195,7 +195,9 @@ async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
     base = (settings.public_base_url or str(request.base_url)).rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            id_base = settings.identity_url.rstrip("/")
+            from am_mcp_hub.core.config import identity_api_base
+
+            id_base = identity_api_base(settings)
             resp = await client.get(
                 f"{id_base}/users/me",
                 headers={"Authorization": f"Bearer {token}"},

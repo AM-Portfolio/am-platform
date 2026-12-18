@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from functools import lru_cache
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from am_platform_security.config import SecuritySettings, get_security_settings
 from am_platform_security.models import AuthContext
+from am_platform_security.rbac import authorize_request
 from am_platform_security.validator import TokenValidator
 
 _bearer = HTTPBearer(auto_error=False)
@@ -103,6 +104,38 @@ def require_service_account(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Client is not allowed: {context.client_id}",
+            )
+        return context
+
+    return dependency
+
+
+def require_env_access(
+    resource: str,
+    *,
+    env: str | None = None,
+    is_write: bool | None = None,
+    expected_audience: str | None = None,
+):
+    """FastAPI dependency enforcing per-env (dev/preprod/prod) RBAC via authorize_request."""
+
+    def dependency(
+        request: Request,
+        context: AuthContext = Depends(require_auth_context(expected_audience=expected_audience)),
+        settings: SecuritySettings = Depends(get_security_settings),
+    ) -> AuthContext:
+        active_env = env or getattr(settings, "app_env", None) or "dev"
+        decision = authorize_request(
+            active_env,
+            context.roles,
+            resource,
+            method=request.method,
+            is_write=is_write,
+        )
+        if not decision.allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied ({decision.reason}) for {resource} in {decision.env}",
             )
         return context
 

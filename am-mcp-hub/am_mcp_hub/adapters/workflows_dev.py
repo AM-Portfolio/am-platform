@@ -1,0 +1,171 @@
+"""Workflows (Temporal, n8n) and Developer (Postman, GrowthBook, Bytebase) adapters."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from am_mcp_hub.adapters._http_bridge import domain_tool, rest_json
+
+_WF_READ = ("team-platform", "access-qa-portal", "am-ops", "am-admin")
+_WF_WRITE = ("team-platform", "am-ops", "am-admin")
+_DEV_READ = ("team-apps", "access-qa-portal", "am-ops", "am-admin")
+_DEV_WRITE = ("team-apps", "am-ops", "am-admin")
+
+
+def build_workflows_and_dev_tools() -> list[dict[str, Any]]:
+    async def temporal_list_workflows(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        return await rest_json(
+            "GET",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}/workflows",
+            params={"query": args.get("query", "")},
+        )
+
+    async def n8n_list_workflows(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json(
+            "GET",
+            "N8N_URL",
+            "/api/v1/workflows",
+            token_env="N8N_API_KEY",
+            auth_scheme="x-n8n-api-key",
+        )
+
+    async def n8n_trigger_webhook(args: dict[str, Any]) -> dict[str, Any]:
+        path = str(args.get("webhook_path") or "").strip().lstrip("/")
+        if not path:
+            return {"ok": False, "error": "webhook_path is required"}
+        return await rest_json(
+            "POST",
+            "N8N_URL",
+            f"/webhook/{path}",
+            json_body=args.get("payload") or {},
+        )
+
+    async def postman_list_collections(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json(
+            "GET",
+            "POSTMAN_API_URL",
+            "/collections",
+            default_base_url="https://api.getpostman.com",
+            token_env="POSTMAN_API_KEY",
+            auth_scheme="x-api-key",
+        )
+
+    async def postman_list_environments(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json(
+            "GET",
+            "POSTMAN_API_URL",
+            "/environments",
+            default_base_url="https://api.getpostman.com",
+            token_env="POSTMAN_API_KEY",
+            auth_scheme="x-api-key",
+        )
+
+    async def growthbook_list_features(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json(
+            "GET",
+            "GROWTHBOOK_API_URL",
+            "/api/v1/features",
+            default_base_url="https://api.growthbook.io",
+            token_env="GROWTHBOOK_SECRET_API_KEY",
+        )
+
+    async def growthbook_toggle_feature(args: dict[str, Any]) -> dict[str, Any]:
+        fid = str(args.get("feature_id") or "").strip()
+        if not fid:
+            return {"ok": False, "error": "feature_id is required"}
+        return await rest_json(
+            "POST",
+            "GROWTHBOOK_API_URL",
+            f"/api/v1/features/{fid}/toggle",
+            default_base_url="https://api.growthbook.io",
+            token_env="GROWTHBOOK_SECRET_API_KEY",
+            json_body={"environments": args.get("environments") or {}},
+        )
+
+    async def bytebase_list_instances(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "BYTEBASE_URL", "/v1/instances", token_env="BYTEBASE_TOKEN")
+
+    async def bytebase_create_issue(args: dict[str, Any]) -> dict[str, Any]:
+        project = str(args.get("project") or "default").strip()
+        return await rest_json(
+            "POST",
+            "BYTEBASE_URL",
+            f"/v1/projects/{project}/issues",
+            token_env="BYTEBASE_TOKEN",
+            json_body=args.get("issue") or {},
+        )
+
+    return [
+        domain_tool(
+            "temporal_list_workflows",
+            "List Temporal workflow executions for a namespace",
+            temporal_list_workflows,
+            {"namespace": {"type": "string"}, "query": {"type": "string"}},
+            plugin="workflows",
+            required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "n8n_list_workflows",
+            "List n8n workflows for the active environment",
+            n8n_list_workflows,
+            plugin="workflows",
+            required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "n8n_trigger_webhook",
+            "Trigger an n8n workflow webhook",
+            n8n_trigger_webhook,
+            {"webhook_path": {"type": "string"}, "payload": {"type": "object"}},
+            plugin="workflows",
+            required_roles=_WF_WRITE,
+            is_write=True,
+        ),
+        domain_tool(
+            "postman_list_collections",
+            "List Postman collections",
+            postman_list_collections,
+            plugin="developer",
+            required_roles=_DEV_READ,
+        ),
+        domain_tool(
+            "postman_list_environments",
+            "List Postman environments",
+            postman_list_environments,
+            plugin="developer",
+            required_roles=_DEV_READ,
+        ),
+        domain_tool(
+            "growthbook_list_features",
+            "List GrowthBook feature flags",
+            growthbook_list_features,
+            plugin="developer",
+            required_roles=_DEV_READ,
+        ),
+        domain_tool(
+            "growthbook_toggle_feature",
+            "Toggle a GrowthBook feature flag",
+            growthbook_toggle_feature,
+            {"feature_id": {"type": "string"}, "environments": {"type": "object"}},
+            plugin="developer",
+            required_roles=_DEV_WRITE,
+            is_write=True,
+        ),
+        domain_tool(
+            "bytebase_list_instances",
+            "List Bytebase database instances",
+            bytebase_list_instances,
+            plugin="developer",
+            required_roles=("access-bytebase-user", "access-bytebase-dba", "am-admin"),
+        ),
+        domain_tool(
+            "bytebase_create_issue",
+            "Create a Bytebase SQL change issue",
+            bytebase_create_issue,
+            {"project": {"type": "string"}, "issue": {"type": "object"}},
+            plugin="developer",
+            required_roles=("access-bytebase-dba", "am-admin"),
+            is_write=True,
+        ),
+    ]
