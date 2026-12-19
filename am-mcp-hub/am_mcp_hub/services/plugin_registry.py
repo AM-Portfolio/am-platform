@@ -101,7 +101,7 @@ _DEFAULT_PLUGINS: tuple[PluginSpec, ...] = (
     PluginSpec(
         id="support",
         path="support",
-        connect_roles=("am-ops", "am-admin"),
+        connect_roles=("access-support", "am-ops", "am-admin"),
         tool_prefixes=("support_", "zoho_"),
         upstream_slugs=("am-support-agent",),
         host_slugs=("am-support-agent", "zoho", "zoho-cliq"),
@@ -160,8 +160,9 @@ _DEFAULT_PLUGINS: tuple[PluginSpec, ...] = (
             "access-minio-write",
             "am-admin",
         ),
-        tool_prefixes=("argocd_", "kafka_", "minio_", "cloudflare_", "gcloud_"),
+        tool_prefixes=("argocd_", "kafka_", "minio_", "cloudflare_", "gcloud_", "supops_"),
         tool_names=("argocd_version", "minio_health", "kafka_ping"),
+        upstream_slugs=("supops",),
         host_slugs=(
             "argocd",
             "argocd-prod",
@@ -169,6 +170,7 @@ _DEFAULT_PLUGINS: tuple[PluginSpec, ...] = (
             "minio",
             "cloudflare",
             "google-cloud",
+            "supops",
         ),
     ),
     PluginSpec(
@@ -224,6 +226,7 @@ INVENTORIED_SLUGS: frozenset[str] = frozenset(
         "subscription",
         "keycloak",
         "keycloak-kind-nonprod",
+        "supops",
         "argocd",
         "argocd-prod",
         "kafka",

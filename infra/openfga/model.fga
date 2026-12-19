@@ -1,0 +1,14 @@
+model
+  schema 1.1
+
+type user
+
+type role
+  relations
+    define assignee: [user]
+
+type service_env
+  relations
+    define admin: [role#assignee, user]
+    define writer: [role#assignee, user] or admin
+    define reader: [role#assignee, user] or writer

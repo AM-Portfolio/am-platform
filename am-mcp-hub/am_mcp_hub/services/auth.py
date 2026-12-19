@@ -314,8 +314,17 @@ async def _mcp_context(request: Request, session: AsyncSession, token: str) -> A
                 "WWW-Authenticate": f'Bearer resource_metadata="{base}/.well-known/oauth-protected-resource"'
             },
         )
-    mapped = resolve_roles(
-        subject=verified.subject, email=verified.email, role_map_raw=settings.hub_role_map
+    role_map = parse_role_map(settings.hub_role_map)
+    has_explicit_map = bool(
+        (verified.email and verified.email.strip().lower() in role_map)
+        or verified.subject.strip().lower() in role_map
+    )
+    mapped = (
+        resolve_roles(
+            subject=verified.subject, email=verified.email, role_map_raw=settings.hub_role_map
+        )
+        if has_explicit_map or not verified.roles
+        else ()
     )
     ctx = AuthContext(
         subject=verified.subject,

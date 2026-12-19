@@ -11,11 +11,17 @@ dependencies = [
     "pydantic-settings>=2.0.0",
     "PyJWT>=2.8.0",
     "cryptography>=42.0.0",
+    "PyYAML>=6.0",
 ]
 
 [tool.poetry]
 packages = [
     { include = "am_platform_security" }
+]
+include = [
+    "am_platform_security/rbac-policy.yaml",
+    "am_platform_security/service-accounts.yaml",
+    "am_platform_security/tools-catalog.yaml",
 ]
 
 [build-system]
