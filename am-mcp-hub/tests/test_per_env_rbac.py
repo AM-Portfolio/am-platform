@@ -102,7 +102,7 @@ def test_team_apps_rw_in_dev_ro_in_prod():
 
 def test_upstreams_resolve_per_env():
     preprod = {u.slug: u for u in build_default_upstreams("preprod")}
-    assert "am-fin-agent-preprod.am-agents-preprod.svc.cluster.local" in preprod["am-fin-agent"].url
+    assert preprod["am-fin-agent"].url == "https://am-preprod.asrax.in/ai/mcp"
     assert preprod["am-mcp-server"].plugin == "platform"
     assert preprod["am-dev-agent"].plugin == "developer"
     assert preprod["jarvis-api"].plugin == "jarvis"

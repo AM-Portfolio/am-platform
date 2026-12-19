@@ -13,13 +13,22 @@ from am_mcp_hub.adapters.upstream_mcp import (
 )
 
 
-def test_dev_upstream_urls():
+def test_default_upstreams_use_https_and_support_vault_env_overrides(monkeypatch):
     by_slug = {u.slug: u for u in build_default_upstreams("dev")}
-    assert by_slug["am-dev-agent"].url == "http://am-dev-agent-dev.am-apps-dev.svc.cluster.local:8095/mcp"
-    assert by_slug["am-fin-agent"].url == "http://am-fin-agent-dev.am-agents-dev.svc.cluster.local:8101/ai/mcp"
-    assert by_slug["am-support-agent"].url == "http://am-support-agent.am-agents-dev.svc.cluster.local:8080/mcp"
-    assert by_slug["jarvis-api"].url == "http://jarvis-api.am-apps-dev.svc.cluster.local:8080/mcp"
+    for slug, cfg in by_slug.items():
+        assert cfg.url.startswith("https://"), f"{slug} should default to https://, got {cfg.url}"
+    assert by_slug["mkt-agent"].url == "https://mkt-agent-dev.asrax.in/mkt/mcp"
+    assert by_slug["am-qa-agent"].url == "https://qa-dev.asrax.in/qa/mcp"
+    assert by_slug["postiz"].url == "https://postiz-dev.asrax.in/mcp"
     assert by_slug["supops"].url == "https://sup.asrax.in/api/mcp"
+
+    prod_slugs = {u.slug: u for u in build_default_upstreams("prod")}
+    assert prod_slugs["mkt-agent"].url == "https://mkt-agent.asrax.in/mkt/mcp"
+    assert prod_slugs["am-qa-agent"].url == "https://qa.asrax.in/qa/mcp"
+
+    monkeypatch.setenv("DEV_AGENT_MCP_URL", "https://dev-agent-custom.asrax.in/mcp")
+    overridden = {u.slug: u for u in build_default_upstreams("dev")}
+    assert overridden["am-dev-agent"].url == "https://dev-agent-custom.asrax.in/mcp"
 
 
 def test_auth_headers_include_user_agent():
