@@ -1,0 +1,16 @@
+[project]
+name = "am-mcp-core"
+version = "0.1.0"
+description = "Shared env, per-env RBAC policy, and IDE config helpers for am-mcp-hub and amctl"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["am_mcp_core*"]

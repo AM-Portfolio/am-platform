@@ -1,5 +1,10 @@
+from am_mcp_hub.adapters.registry import is_tool_allowed
+from am_mcp_hub.services.auth import AuthContext
 from am_mcp_hub.services.role_catalog import (
     HUMAN_ASSIGNABLE_ROLES,
+    ROLE_JARVIS_ADMIN,
+    ROLE_JARVIS_OPERATOR,
+    ROLE_JARVIS_VIEWER,
     is_am_admin,
     normalize_roles,
 )
@@ -36,3 +41,34 @@ def test_human_assignable_excludes_service():
     assert "am-ops" in HUMAN_ASSIGNABLE_ROLES
     assert "marketing" in HUMAN_ASSIGNABLE_ROLES
     assert "mkt_pro" not in HUMAN_ASSIGNABLE_ROLES
+    assert ROLE_JARVIS_VIEWER in HUMAN_ASSIGNABLE_ROLES
+    assert ROLE_JARVIS_OPERATOR in HUMAN_ASSIGNABLE_ROLES
+    assert ROLE_JARVIS_ADMIN in HUMAN_ASSIGNABLE_ROLES
+
+
+def test_jarvis_viewer_denied_operator_tool():
+    tool = {
+        "name": "jarvis_start_mission",
+        "required_roles": (ROLE_JARVIS_OPERATOR,),
+        "required_scope": "mcp:tools",
+        "visibility": "internal",
+    }
+    viewer = AuthContext(
+        subject="u1",
+        org_slug="asrax",
+        roles=(ROLE_JARVIS_VIEWER,),
+        scopes=("mcp:read", "mcp:tools"),
+    )
+    operator = AuthContext(
+        subject="u2",
+        org_slug="asrax",
+        roles=(ROLE_JARVIS_OPERATOR,),
+        scopes=("mcp:read", "mcp:tools"),
+    )
+    assert is_tool_allowed(viewer, tool) is False
+    assert is_tool_allowed(operator, tool) is True
+
+
+def test_am_user_only_does_not_get_am_viewer():
+    roles = normalize_roles(["am-user", "default-roles-am-dev-realm", "offline_access"])
+    assert roles == ("am-user",)

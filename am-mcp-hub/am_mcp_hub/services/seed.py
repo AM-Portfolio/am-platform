@@ -43,6 +43,42 @@ DEFAULT_INTEGRATIONS: list[dict[str, str]] = [
         "adapter_type": "google_workspace",
         "description": "One Google MCP (Gmail/Drive/Docs/…) via workspace-mcp; explore with official MCP Inspector",
     },
+    {
+        "slug": "grafana",
+        "display_name": "Grafana",
+        "adapter_type": "grafana",
+        "description": "Grafana /api/health (read-only)",
+    },
+    {
+        "slug": "prometheus",
+        "display_name": "Prometheus",
+        "adapter_type": "prometheus",
+        "description": "Prometheus /-/healthy (read-only)",
+    },
+    {
+        "slug": "langfuse",
+        "display_name": "Langfuse",
+        "adapter_type": "langfuse",
+        "description": "Langfuse /api/public/health (read-only)",
+    },
+    {
+        "slug": "argocd",
+        "display_name": "Argo CD",
+        "adapter_type": "argocd",
+        "description": "Argo CD /api/version (read-only)",
+    },
+    {
+        "slug": "minio",
+        "display_name": "MinIO",
+        "adapter_type": "minio",
+        "description": "MinIO /minio/health/live (read-only)",
+    },
+    {
+        "slug": "kafka",
+        "display_name": "Kafka",
+        "adapter_type": "kafka",
+        "description": "Kafka bootstrap TCP reachability (read-only)",
+    },
 ]
 
 

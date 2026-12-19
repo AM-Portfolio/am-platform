@@ -19,12 +19,33 @@ ROLE_AM_VIEWER = "am-viewer"
 ROLE_AM_USER = "am-user"
 ROLE_SERVICE = "service"
 
+ROLE_JARVIS_VIEWER = "jarvis-viewer"
+ROLE_JARVIS_OPERATOR = "jarvis-operator"
+ROLE_JARVIS_APPROVER = "jarvis-approver"
+ROLE_JARVIS_ADMIN = "jarvis-admin"
+ROLE_JARVIS_PROD_APPROVER = "jarvis-prod-approver"
+
 ROLE_CATALOG: dict[str, RoleInfo] = {
     ROLE_AM_ADMIN: RoleInfo(ROLE_AM_ADMIN, "Break-glass enterprise admin", True),
     ROLE_AM_OPS: RoleInfo(ROLE_AM_OPS, "Day-2 operators", True),
     ROLE_AM_VIEWER: RoleInfo(ROLE_AM_VIEWER, "Read-oriented staff", True),
     ROLE_AM_USER: RoleInfo(ROLE_AM_USER, "Standard signed-in user", True),
     ROLE_SERVICE: RoleInfo(ROLE_SERVICE, "Service-to-service", False),
+    ROLE_JARVIS_VIEWER: RoleInfo(
+        ROLE_JARVIS_VIEWER, "JARVIS read: agents, missions, sessions, traces", True
+    ),
+    ROLE_JARVIS_OPERATOR: RoleInfo(
+        ROLE_JARVIS_OPERATOR, "JARVIS operate: start/stop missions in dev", True
+    ),
+    ROLE_JARVIS_APPROVER: RoleInfo(
+        ROLE_JARVIS_APPROVER, "JARVIS approve preprod deploy / destructive in dev", True
+    ),
+    ROLE_JARVIS_ADMIN: RoleInfo(
+        ROLE_JARVIS_ADMIN, "JARVIS admin: grants, routes, Vault paths", True
+    ),
+    ROLE_JARVIS_PROD_APPROVER: RoleInfo(
+        ROLE_JARVIS_PROD_APPROVER, "JARVIS approve production actions only", True
+    ),
     "team-platform": RoleInfo("team-platform", "Platform / infra eng", True),
     "team-apps": RoleInfo("team-apps", "Product / app eng", True),
     "team-data": RoleInfo("team-data", "Data / docs eng", True),
@@ -50,6 +71,7 @@ ROLE_CATALOG: dict[str, RoleInfo] = {
     "access-minio-read": RoleInfo("access-minio-read", "MinIO read", True),
     "access-minio-write": RoleInfo("access-minio-write", "MinIO write", True),
     "access-kafka-ui": RoleInfo("access-kafka-ui", "Kafka UI / ops checks", True),
+    "access-release": RoleInfo("access-release", "Mobile/app release engineers", True),
 }
 
 ROLE_ALIASES: dict[str, str] = {
@@ -72,7 +94,7 @@ def canonicalize_roles(roles: Iterable[str]) -> tuple[str, ...]:
     out: list[str] = []
     for raw in roles:
         name = str(raw or "").strip().lower()
-        if not name:
+        if not name or name in ("offline_access", "uma_authorization") or name.startswith("default-roles-"):
             continue
         canonical = ROLE_ALIASES.get(name, name)
         if canonical not in out:
@@ -81,8 +103,10 @@ def canonicalize_roles(roles: Iterable[str]) -> tuple[str, ...]:
 
 
 def normalize_roles(roles: Iterable[str]) -> tuple[str, ...]:
-    """User-facing role set: aliases resolved + am-viewer when not admin."""
+    """User-facing role set: aliases resolved + am-viewer for staff (never for am-user-only)."""
     out = list(canonicalize_roles(roles))
+    if out == ["am-user"]:
+        return tuple(out)
     if ROLE_AM_ADMIN not in out and ROLE_AM_VIEWER not in out:
         out.append(ROLE_AM_VIEWER)
     return tuple(out)
