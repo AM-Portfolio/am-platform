@@ -71,7 +71,7 @@ def canonicalize_roles(roles: Iterable[str]) -> tuple[str, ...]:
     out: list[str] = []
     for raw in roles:
         name = str(raw or "").strip().lower()
-        if not name:
+        if not name or name in ("offline_access", "uma_authorization") or name.startswith("default-roles-"):
             continue
         canonical = ROLE_ALIASES.get(name, name)
         if canonical not in out:

@@ -36,7 +36,7 @@ _DEFAULT_PLUGINS: tuple[PluginSpec, ...] = (
         id="marketing",
         path="marketing",
         connect_roles=("marketing", "access-asrax-studio", "am-ops", "am-admin"),
-        tool_prefixes=("mkt_", "studio_", "postiz_"),
+        tool_prefixes=("mkt_", "studio_", "postiz_", "linkedin_", "meta_", "youtube_", "stitch_"),
         upstream_slugs=("mkt-agent", "asrax-studio", "postiz"),
         host_slugs=(
             "linkedin",

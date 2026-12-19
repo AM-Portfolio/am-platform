@@ -38,7 +38,7 @@ def test_live_user_restricted_to_prod_finance_only():
     live_user = AuthContext(
         subject="live-1",
         org_slug="asrax",
-        roles=("am-user",),
+        roles=("am-user", "default-roles-am-dev-realm", "offline_access", "uma_authorization"),
         scopes=("mcp:read", "mcp:tools"),
     )
     fin_tool = {
