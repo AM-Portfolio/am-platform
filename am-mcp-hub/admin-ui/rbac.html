@@ -7,7 +7,8 @@
   <link rel="stylesheet" href="/admin/assets/shell.css"/>
   <style>
     .rbac-panel {
-      background: #fff;
+      background: var(--card, #fff);
+      color: var(--text, #0f172a);
       border: 1px solid var(--line);
       border-radius: 12px;
       padding: 1rem;
@@ -17,7 +18,8 @@
       overflow-x: auto;
       border: 1px solid var(--line);
       border-radius: 10px;
-      background: #fff;
+      background: var(--card, #fff);
+      color: var(--text, #0f172a);
     }
     table.rbac-table {
       width: 100%;
@@ -29,9 +31,10 @@
       padding: 0.55rem 0.75rem;
       border-bottom: 1px solid var(--line);
       vertical-align: top;
+      color: var(--text, #0f172a);
     }
     table.rbac-table th {
-      background: #fafafa;
+      background: var(--surface, rgba(148, 163, 184, 0.08));
       font-weight: 600;
       color: var(--muted);
       font-size: 0.78rem;
@@ -45,12 +48,13 @@
       font-size: 0.75rem;
       font-weight: 600;
       border: 1px solid var(--line);
-      background: #f8fafc;
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--text, #0f172a);
     }
-    .badge.writer { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-    .badge.reader { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
-    .badge.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-    .badge.deny { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .badge.writer { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.4); color: #10b981; }
+    .badge.reader { background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.4); color: #60a5fa; }
+    .badge.ok { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.4); color: #10b981; }
+    .badge.deny { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #f87171; }
     .check-grid {
       display: flex;
       flex-wrap: wrap;
@@ -66,7 +70,7 @@
       font-size: 0.76rem;
       padding: 0.1rem 0.35rem;
       border-radius: 6px;
-      background: #f1f5f9;
+      background: rgba(148, 163, 184, 0.15);
     }
   </style>
 </head>
@@ -88,10 +92,11 @@
   <div class="hub-page-body">
     <div class="rbac-panel">
       <div class="check-grid" style="margin-bottom:0.65rem">
-        <strong>Auth Token:</strong>
-        <input type="password" id="authToken" placeholder="Paste Bearer token (or use ?token=...)" style="flex:1;min-width:16rem"/>
-        <button class="btn" id="saveTokenBtn" type="button">Apply &amp; Reload</button>
-        <button class="btn" id="clearTokenBtn" type="button">Clear</button>
+        <button class="btn primary" id="ssoLoginBtn" type="button">Sign in with Asrax SSO</button>
+        <span id="ssoStatus" style="font-size:0.82rem;color:var(--muted)"></span>
+        <input type="password" id="authToken" placeholder="Optional Bearer override" style="flex:1;min-width:12rem"/>
+        <button class="btn" id="saveTokenBtn" type="button">Apply</button>
+        <button class="btn" id="clearTokenBtn" type="button">Sign out</button>
       </div>
       <div class="check-grid">
         <strong>Live Check:</strong>
@@ -194,6 +199,7 @@
 
   const $ = (id) => document.getElementById(id);
   const TOKEN_KEY = "am_mcp_hub_bearer";
+  let authUiUrl = "";
 
   function getAuthHeaders(extra) {
     const h = Object.assign({}, extra || {});
@@ -204,17 +210,62 @@
     return h;
   }
 
-  (function initTokenFromUrl() {
+  async function resolveAuthUiUrl() {
+    if (authUiUrl) return authUiUrl;
+    try {
+      const cfg = await fetch("/api/v1/ui-config").then((r) => r.json());
+      if (cfg && cfg.auth_ui_url) {
+        authUiUrl = cfg.auth_ui_url;
+        return authUiUrl;
+      }
+    } catch (_) {}
+    const h = location.hostname;
+    if (h.includes("-dev.")) return "https://am-dev.asrax.in";
+    if (h.includes("-preprod.")) return "https://am-preprod.asrax.in";
+    return "https://am.asrax.in";
+  }
+
+  async function redirectToSso() {
+    const base = await resolveAuthUiUrl();
+    const clean = location.origin + location.pathname + location.hash;
+    location.href = base.replace(/\/+$/, "") + "/login?redirect=" + encodeURIComponent(clean);
+  }
+
+  async function bootstrapAuth() {
     const p = new URLSearchParams(location.search || "");
-    const t = (p.get("token") || "").trim();
-    if (t) {
-      sessionStorage.setItem(TOKEN_KEY, t);
+    const handoff = (p.get("handoff") || "").trim();
+    const tokParam = (p.get("token") || "").trim();
+    if (handoff) {
+      $("ssoStatus").textContent = "Exchanging Asrax SSO handoff…";
+      try {
+        const ex = await fetch("/api/v1/auth/handoff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: handoff }),
+        });
+        if (ex.ok) {
+          const data = await ex.json();
+          if (data.access_token) {
+            sessionStorage.setItem(TOKEN_KEY, data.access_token);
+            $("ssoStatus").textContent = "Signed in via Asrax SSO";
+          }
+        } else {
+          $("ssoStatus").textContent = "SSO handoff failed (" + ex.status + ")";
+        }
+      } catch (e) {
+        $("ssoStatus").textContent = "SSO handoff error";
+      }
+      p.delete("handoff");
+      const clean = location.pathname + (p.toString() ? "?" + p.toString() : "") + location.hash;
+      history.replaceState(null, "", clean);
+    } else if (tokParam) {
+      sessionStorage.setItem(TOKEN_KEY, tokParam);
       p.delete("token");
       const clean = location.pathname + (p.toString() ? "?" + p.toString() : "") + location.hash;
       history.replaceState(null, "", clean);
     }
     if ($("authToken")) $("authToken").value = sessionStorage.getItem(TOKEN_KEY) || "";
-  })();
+  }
 
   function esc(s) {
     return String(s == null ? "" : s)
@@ -364,6 +415,7 @@
     if (d.ok) await loadAll();
   }
 
+  $("ssoLoginBtn").addEventListener("click", redirectToSso);
   $("saveTokenBtn").addEventListener("click", () => {
     const val = ($("authToken").value || "").trim();
     if (val) sessionStorage.setItem(TOKEN_KEY, val);
@@ -373,13 +425,14 @@
   $("clearTokenBtn").addEventListener("click", () => {
     sessionStorage.removeItem(TOKEN_KEY);
     $("authToken").value = "";
+    $("ssoStatus").textContent = "Signed out";
     loadAll();
   });
 
   $("writeTupleBtn").addEventListener("click", () => mutateTuple("write"));
   $("deleteTupleBtn").addEventListener("click", () => mutateTuple("delete"));
 
-  loadAll();
+  bootstrapAuth().then(loadAll);
 })();
 </script>
 </body>
