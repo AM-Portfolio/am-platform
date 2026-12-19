@@ -51,13 +51,15 @@ async def _keycloak(
     params: dict[str, Any] | None = None,
     json_body: Any = None,
 ) -> dict[str, Any]:
+    default_realm = (os.getenv("KEYCLOAK_REALM") or "am-realm").strip()
+    target_realm = _q(realm or default_realm)
     base_url = (os.getenv("KEYCLOAK_ADMIN_URL") or "").strip().rstrip("/")
     tok = await _keycloak_admin_token(base_url)
     if tok:
         return await rest_json(
             method,
             "KEYCLOAK_ADMIN_URL",
-            f"/admin/realms/{_q(realm or 'asrax')}{subpath}",
+            f"/admin/realms/{target_realm}{subpath}",
             extra_headers={"Authorization": f"Bearer {tok}"},
             params=params,
             json_body=json_body,
@@ -65,7 +67,7 @@ async def _keycloak(
     return await rest_json(
         method,
         "KEYCLOAK_ADMIN_URL",
-        f"/admin/realms/{_q(realm or 'asrax')}{subpath}",
+        f"/admin/realms/{target_realm}{subpath}",
         token_env="KEYCLOAK_ADMIN_TOKEN",
         params=params,
         json_body=json_body,

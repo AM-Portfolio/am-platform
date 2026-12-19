@@ -360,3 +360,30 @@ def inventoried_slugs_missing_plugin() -> list[str]:
         if plugin_for_slug(slug) is None:
             missing.append(slug)
     return missing
+
+
+_PLUGIN_DEFAULTS_HINT = (
+    "Defaults: keycloak realm by env ('am-dev-realm' / 'am-preprod-realm' / 'am-realm'), "
+    "vault mount='apps', cloudflare zone='asrax.in'. Prefer read-only tools before write tools."
+)
+
+
+def build_mcp_instructions(plugin_id: str | None = None) -> str:
+    """Return concise tool-routing instructions for MCP initialize."""
+    if plugin_id:
+        spec = get_plugin(plugin_id)
+        prefixes = ", ".join(spec.tool_prefixes) if spec and spec.tool_prefixes else "all"
+        return (
+            f"Scoped AM MCP Hub plugin '{plugin_id}' (prefixes: {prefixes}). "
+            f"{_PLUGIN_DEFAULTS_HINT}"
+        )
+    routes = "; ".join(
+        f"{spec.id}: {', '.join(spec.tool_prefixes or spec.tool_names)}"
+        for spec in list_plugins()
+        if spec.tool_prefixes or spec.tool_names
+    )
+    return (
+        "AM MCP Hub routes tools by domain plugin. "
+        "Prefer per-plugin endpoints (/mcp/<plugin>) for focused work. "
+        f"Domain prefixes -> {routes}. {_PLUGIN_DEFAULTS_HINT}"
+    )

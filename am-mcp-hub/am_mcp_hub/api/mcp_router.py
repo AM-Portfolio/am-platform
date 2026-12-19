@@ -22,7 +22,12 @@ from am_mcp_hub.services.auth import (
     require_mcp_auth,
 )
 from am_mcp_hub.services.catalog import enabled_only
-from am_mcp_hub.services.plugin_registry import can_connect, filter_tools, get_plugin
+from am_mcp_hub.services.plugin_registry import (
+    build_mcp_instructions,
+    can_connect,
+    filter_tools,
+    get_plugin,
+)
 from am_mcp_hub.services.role_catalog import canonicalize_roles
 from am_mcp_hub.services import sse_sessions
 
@@ -106,6 +111,7 @@ async def handle_mcp_message(
                     "prompts": {"listChanged": False},
                 },
                 "serverInfo": {"name": server_name, "version": "0.1.0"},
+                "instructions": build_mcp_instructions(plugin_id),
             },
         }
 
