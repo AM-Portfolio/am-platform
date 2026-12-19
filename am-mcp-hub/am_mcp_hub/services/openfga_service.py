@@ -1,0 +1,165 @@
+"""Shared OpenFGA API + declarative RBAC/tools/service-account helpers for Admin UI and MCP tools."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import httpx
+import yaml
+
+from am_platform_security.openfga_client import get_authorizer, load_policy
+
+
+def _sec_dir() -> Path | None:
+    try:
+        import am_platform_security
+
+        return Path(am_platform_security.__file__).resolve().parent
+    except Exception:
+        return None
+
+
+def _load_yaml_section(filename: str, key: str) -> dict[str, Any]:
+    sec_dir = _sec_dir()
+    if sec_dir is None:
+        return {}
+    target = sec_dir / filename
+    if not target.is_file():
+        return {}
+    data = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
+    val = data.get(key)
+    return val if isinstance(val, dict) else {}
+
+
+def _openfga_conn() -> tuple[str, str, dict[str, str]]:
+    api_url = os.getenv("OPENFGA_API_URL", "").strip().rstrip("/")
+    store_id = os.getenv("OPENFGA_STORE_ID", "").strip()
+    token = os.getenv("OPENFGA_API_TOKEN", "").strip()
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return api_url, store_id, headers
+
+
+async def list_openfga_tuples(
+    *,
+    user_filter: str = "",
+    object_filter: str = "",
+    limit: int = 500,
+) -> dict[str, Any]:
+    api_url, store_id, headers = _openfga_conn()
+    if not api_url or not store_id:
+        return {
+            "connected": False,
+            "api_url": api_url or None,
+            "store_id": store_id or None,
+            "error": "OPENFGA_API_URL or OPENFGA_STORE_ID not configured",
+            "tuples": [],
+        }
+    tuples: list[dict[str, str]] = []
+    token = ""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            while len(tuples) < limit:
+                body: dict[str, Any] = {"page_size": min(100, limit - len(tuples))}
+                if token:
+                    body["continuation_token"] = token
+                resp = await client.post(
+                    f"{api_url}/stores/{store_id}/read",
+                    headers=headers,
+                    json=body,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                for item in data.get("tuples") or []:
+                    key = item.get("key") or {}
+                    u = str(key.get("user") or "")
+                    r = str(key.get("relation") or "")
+                    o = str(key.get("object") or "")
+                    if user_filter and user_filter.lower() not in u.lower():
+                        continue
+                    if object_filter and object_filter.lower() not in o.lower():
+                        continue
+                    tuples.append({"user": u, "relation": r, "object": o})
+                token = str(data.get("continuation_token") or "")
+                if not token:
+                    break
+        return {
+            "connected": True,
+            "api_url": api_url,
+            "store_id": store_id,
+            "total_tuples": len(tuples),
+            "tuples": tuples,
+        }
+    except Exception as exc:
+        return {
+            "connected": False,
+            "api_url": api_url,
+            "store_id": store_id,
+            "error": str(exc),
+            "tuples": [],
+        }
+
+
+async def check_openfga_access(
+    *,
+    roles: list[str],
+    env: str,
+    resource: str,
+    is_write: bool = False,
+    principal: str = "ui-check",
+) -> dict[str, Any]:
+    engine = get_authorizer()
+    allowed = engine.check(
+        principal=principal,
+        roles=roles,
+        env=env,
+        resource=resource,
+        is_write=is_write,
+    )
+    return {
+        "ok": True,
+        "allowed": bool(allowed),
+        "backend": type(engine).__name__,
+        "env": env,
+        "resource": resource,
+        "is_write": is_write,
+        "roles": roles,
+    }
+
+
+async def mutate_openfga_tuple(
+    *,
+    action: str,
+    user: str,
+    relation: str,
+    obj: str,
+) -> dict[str, Any]:
+    api_url, store_id, headers = _openfga_conn()
+    if not api_url or not store_id:
+        return {"ok": False, "error": "OPENFGA_API_URL or OPENFGA_STORE_ID not configured"}
+    tuple_key = {"user": user.strip(), "relation": relation.strip(), "object": obj.strip()}
+    payload = (
+        {"writes": {"tuple_keys": [tuple_key]}}
+        if action == "write"
+        else {"deletes": {"tuple_keys": [tuple_key]}}
+    )
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(
+            f"{api_url}/stores/{store_id}/write",
+            headers=headers,
+            json=payload,
+        )
+        if resp.status_code >= 400:
+            return {"ok": False, "status": resp.status_code, "error": resp.text}
+    return {"ok": True, "action": action, "tuple": tuple_key}
+
+
+def load_rbac_catalogs() -> dict[str, Any]:
+    return {
+        "roles": load_policy(),
+        "service_accounts": _load_yaml_section("service-accounts.yaml", "service_accounts"),
+        "plugins": _load_yaml_section("tools-catalog.yaml", "plugins"),
+    }

@@ -181,10 +181,14 @@ plugins:
     write_tools: []
 
   identity:
-    description: "Keycloak user & role management (writes restricted to am-admin only)"
+    description: "Keycloak user & role management and OpenFGA RBAC tuples (writes restricted to am-admin only)"
     upstreams: []
-    tool_prefixes: ["keycloak_"]
+    tool_prefixes: ["keycloak_", "openfga_"]
     read_tools:
       - keycloak_list_users
+      - openfga_list_tuples
+      - openfga_check
     write_tools:
       - keycloak_assign_roles
+      - openfga_write_tuple
+      - openfga_delete_tuple

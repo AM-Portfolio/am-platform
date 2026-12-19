@@ -386,3 +386,59 @@ async def catalog_snapshot(ctx: AuthContext = Depends(require_platform_admin)):
     from am_mcp_hub.services.laptop_catalog import catalog_overview
 
     return await asyncio.to_thread(catalog_overview, get_settings())
+
+
+class OpenFGACheckRequest(BaseModel):
+    roles: list[str] = Field(default_factory=list)
+    env: str = "dev"
+    resource: str = "platform"
+    is_write: bool = False
+
+
+class OpenFGATupleMutation(BaseModel):
+    action: Literal["write", "delete"] = "write"
+    user: str
+    relation: Literal["reader", "writer", "admin", "assignee"] = "reader"
+    object: str
+
+
+@router.get("/openfga/overview", tags=["openfga"], summary="OpenFGA live tuples & RBAC catalogs")
+async def openfga_overview(ctx: AuthContext = Depends(require_platform_admin)):
+    _ = ctx
+    from am_mcp_hub.services.openfga_service import list_openfga_tuples, load_rbac_catalogs
+
+    live = await list_openfga_tuples()
+    catalogs = await asyncio.to_thread(load_rbac_catalogs)
+    return {"openfga": live, **catalogs}
+
+
+@router.post("/openfga/check", tags=["openfga"], summary="Evaluate access via AuthorizationEngine")
+async def openfga_check_endpoint(
+    body: OpenFGACheckRequest,
+    ctx: AuthContext = Depends(require_platform_admin),
+):
+    from am_mcp_hub.services.openfga_service import check_openfga_access
+
+    return await check_openfga_access(
+        roles=body.roles,
+        env=body.env,
+        resource=body.resource,
+        is_write=body.is_write,
+        principal=ctx.email or ctx.subject or "admin-ui",
+    )
+
+
+@router.post("/openfga/tuples", tags=["openfga"], summary="Write or delete an OpenFGA tuple")
+async def openfga_mutate_endpoint(
+    body: OpenFGATupleMutation,
+    ctx: AuthContext = Depends(require_platform_admin),
+):
+    _ = ctx
+    from am_mcp_hub.services.openfga_service import mutate_openfga_tuple
+
+    return await mutate_openfga_tuple(
+        action=body.action,
+        user=body.user,
+        relation=body.relation,
+        obj=body.object,
+    )
