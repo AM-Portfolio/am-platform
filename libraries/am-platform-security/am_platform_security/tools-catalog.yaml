@@ -1,0 +1,190 @@
+# Tool & Upstream Catalog by Plugin Category (supports 10,000+ tools via prefix + explicit tool control)
+# Companion files: rbac-policy.yaml (role -> plugin rules), service-accounts.yaml (*-svc -> roles)
+
+plugins:
+  platform:
+    description: "AM MCP Hub core, skills/agents/rules catalog, tasks, LiteLLM, Vault, and am-mcp-server"
+    upstreams: ["am-mcp-server"]
+    tool_prefixes: ["hub_", "catalog_", "list_", "get_", "task_", "litellm_", "vault_", "core_"]
+    read_tools:
+      - hub_status
+      - plugin_status
+      - catalog_overview
+      - list_skills
+      - get_skill
+      - list_agents
+      - get_agent
+      - list_rules
+      - list_mcp_launchers
+      - task_list
+      - task_get
+      - litellm_list_models
+      - vault_health
+      - vault_list_secrets
+      - vault_read_secret
+    write_tools:
+      - task_claim
+      - task_add_step
+      - task_set_analysis
+      - task_complete_phase
+      - task_complete
+      - vault_write_secret
+
+  developer:
+    description: "Engineering tools, GitHub, GitNexus, Dev Agent, QA Agent, Tool Agent, Postman, GrowthBook, Bytebase"
+    upstreams: ["am-dev-agent", "am-qa-agent", "am-tool-agent", "gitnexus"]
+    tool_prefixes: ["github_", "gitnexus_", "dev_agent_", "qa_", "tools_", "tool_agent_", "postman_", "growthbook_", "bytebase_"]
+    read_tools:
+      - github_whoami
+      - qa_agent_health
+      - tool_agent_health
+      - postman_list_collections
+      - postman_list_environments
+      - growthbook_list_features
+      - bytebase_list_instances
+    write_tools:
+      - growthbook_toggle_feature
+      - bytebase_create_issue
+
+  infra:
+    description: "Cluster & infrastructure ops: SupOps (k8s/pods/clusters), ArgoCD, Kafka, MinIO, Cloudflare, GCP"
+    upstreams: ["supops"]
+    tool_prefixes: ["supops_", "argocd_", "kafka_", "minio_", "cloudflare_", "gcloud_"]
+    read_tools:
+      - argocd_version
+      - kafka_ping
+      - minio_health
+      - cloudflare_list_zones
+      - cloudflare_list_dns
+      - gcloud_list_projects
+    write_tools: []
+
+  jarvis:
+    description: "ASRAX Jarvis AI control plane (missions, sessions, approvals)"
+    upstreams: ["jarvis-api"]
+    tool_prefixes: ["jarvis_"]
+    read_tools: []
+    write_tools: []
+
+  finance:
+    description: "AM Fin Agent (1-to-1 live user financial assistant; am-user allowed in prod only)"
+    upstreams: ["am-fin-agent"]
+    tool_prefixes: ["fin_"]
+    read_tools: []
+    write_tools: []
+
+  marketing:
+    description: "Marketing agents, ASRAX Studio, Postiz, LinkedIn, Meta, YouTube, Stitch"
+    upstreams: ["mkt-agent", "asrax-studio", "postiz"]
+    tool_prefixes: ["mkt_", "studio_", "postiz_", "linkedin_", "meta_", "youtube_", "stitch_"]
+    read_tools:
+      - linkedin_profile
+      - meta_insights
+      - youtube_analytics
+      - stitch_screens
+    write_tools: []
+
+  support:
+    description: "AM Support Agent and Zoho Cliq desk operations"
+    upstreams: ["am-support-agent"]
+    tool_prefixes: ["support_", "zoho_"]
+    read_tools: []
+    write_tools:
+      - zoho_cliq_post_message
+
+  observability:
+    description: "Grafana, Prometheus, Langfuse, and Tempo distributed tracing"
+    upstreams: []
+    tool_prefixes: ["grafana_", "prometheus_", "langfuse_", "tempo_"]
+    read_tools:
+      - grafana_health
+      - prometheus_health
+      - langfuse_health
+      - tempo_search_traces
+      - tempo_get_trace
+    write_tools: []
+
+  notifications:
+    description: "Novu notification workflows and AM Engage campaigns"
+    upstreams: []
+    tool_prefixes: ["novu_", "engage_"]
+    read_tools:
+      - novu_list_workflows
+      - novu_subscriber_get
+      - engage_campaigns
+    write_tools:
+      - novu_trigger
+
+  data:
+    description: "Google Workspace (Gmail, Drive, Docs, Sheets) and Gemini media"
+    upstreams: ["google-workspace"]
+    tool_prefixes: ["google_", "gws_", "gemini_"]
+    read_tools:
+      - google_workspace_status
+      - google_workspace_list_tools
+    write_tools:
+      - google_workspace_call_tool
+      - gemini_media_generate
+
+  workflows:
+    description: "Temporal workflows and n8n automation"
+    upstreams: []
+    tool_prefixes: ["temporal_", "n8n_"]
+    read_tools:
+      - temporal_list_workflows
+      - n8n_list_workflows
+    write_tools:
+      - n8n_trigger_webhook
+
+  release:
+    description: "Google Play Console and Codemagic CI/CD builds"
+    upstreams: []
+    tool_prefixes: ["play_console_", "codemagic_"]
+    read_tools:
+      - play_console_tracks
+      - codemagic_list_builds
+    write_tools:
+      - codemagic_trigger_build
+
+  market-data:
+    description: "Upstox market data & holdings (internal only; denied for am-user)"
+    upstreams: []
+    tool_prefixes: ["upstox_"]
+    read_tools:
+      - upstox_profile
+      - upstox_holdings
+    write_tools: []
+
+  product:
+    description: "ASRAX product catalog (internal only; denied for am-user)"
+    upstreams: []
+    tool_prefixes: ["product_", "asrax_product_"]
+    read_tools:
+      - asrax_product_catalog
+    write_tools: []
+
+  corp:
+    description: "ASRAX corp docs, OpenProject, and Karakeep"
+    upstreams: ["karakeep"]
+    tool_prefixes: ["corp_", "asrax_corp_", "openproject_", "karakeep_"]
+    read_tools:
+      - asrax_corp_docs
+      - openproject_list_projects
+    write_tools: []
+
+  billing:
+    description: "Subscriptions and Lago billing"
+    upstreams: []
+    tool_prefixes: ["subscription_", "lago_"]
+    read_tools:
+      - subscription_get_plan
+    write_tools: []
+
+  identity:
+    description: "Keycloak user & role management (writes restricted to am-admin only)"
+    upstreams: []
+    tool_prefixes: ["keycloak_"]
+    read_tools:
+      - keycloak_list_users
+    write_tools:
+      - keycloak_assign_roles

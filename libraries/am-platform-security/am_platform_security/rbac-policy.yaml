@@ -1,0 +1,145 @@
+# Single Source of Truth for AM Role-Based Authorization (per role, per env).
+# Used by YamlPolicyEngine (fallback) AND infra/openfga/seed_openfga.py.
+#
+# Companion files in this directory:
+#   - tools-catalog.yaml    : Plugin categories, upstream MCP servers, and tool-level read/write control
+#   - service-accounts.yaml : Autonomous AI agent Keycloak service accounts (*-svc) and their roles
+#
+# Mode values:
+#   read       -> reader only (GET/HEAD/mcp:read/mcp:tools)
+#   read_write -> reader + writer (GET + POST/PUT/PATCH/DELETE/mcp:create/mcp:write)
+
+roles:
+  am-admin:
+    dev:     { allow: ["*"], mode: read_write }
+    preprod: { allow: ["*"], mode: read_write }
+    prod:    { allow: ["*"], mode: read_write }
+
+  am-user:
+    prod:    { allow: ["finance"], mode: read }
+
+  service:
+    # Marker role carried by *-svc accounts; grants no plugin access by itself.
+    dev:     { allow: [], mode: read }
+    preprod: { allow: [], mode: read }
+    prod:    { allow: [], mode: read }
+
+  am-viewer:
+    dev:     { allow: ["platform", "observability"], mode: read }
+    preprod: { allow: ["observability"], mode: read }
+    prod:    { allow: ["observability"], mode: read }
+
+  team-apps:
+    dev:     { allow: ["developer", "notifications", "workflows", "market-data", "product", "finance", "corp", "observability", "release"], mode: read_write, read_only: ["release"] }
+    preprod: { allow: ["developer", "notifications", "workflows", "observability", "release"], mode: read }
+    prod:    { allow: ["observability", "developer"], mode: read }
+
+  team-platform:
+    dev:     { allow: ["platform", "infra", "observability", "workflows", "developer"], mode: read_write }
+    preprod: { allow: ["platform", "infra", "observability", "workflows", "developer"], mode: read }
+    prod:    { allow: ["observability", "infra"], mode: read }
+
+  team-data:
+    dev:     { allow: ["data"], mode: read_write }
+    preprod: { allow: ["data"], mode: read }
+    prod:    { allow: ["data"], mode: read }
+
+  marketing:
+    dev:     { allow: ["marketing", "data"], mode: read_write }
+    preprod: { allow: ["marketing", "data"], mode: read_write }
+    prod:    { allow: ["marketing"], mode: read_write }
+
+  access-qa-portal:
+    dev:     { allow: ["developer", "workflows", "observability"], mode: read_write, read_only: ["observability"] }
+    preprod: { allow: ["developer", "workflows", "observability"], mode: read }
+    prod:    { allow: ["developer", "observability"], mode: read }
+
+  access-support:
+    dev:     { allow: ["support", "notifications", "billing"], mode: read_write, read_only: ["notifications", "billing"] }
+    preprod: { allow: ["support", "notifications", "billing"], mode: read_write, read_only: ["notifications", "billing"] }
+    prod:    { allow: ["support", "notifications", "billing"], mode: read_write, read_only: ["notifications", "billing"] }
+
+  access-release:
+    dev:     { allow: ["release"], mode: read_write }
+    preprod: { allow: ["release"], mode: read }
+    prod:    { allow: ["release"], mode: read }
+
+  access-bytebase-user:
+    dev:     { allow: ["developer"], mode: read }
+    preprod: { allow: ["developer"], mode: read }
+    prod:    { allow: ["developer"], mode: read }
+
+  access-bytebase-dba:
+    dev:     { allow: ["developer"], mode: read_write }
+    preprod: { allow: ["developer"], mode: read }
+    prod:    { allow: ["developer"], mode: read }
+
+  access-grafana-viewer:
+    dev:     { allow: ["observability"], mode: read }
+    preprod: { allow: ["observability"], mode: read }
+    prod:    { allow: ["observability"], mode: read }
+
+  access-grafana-editor:
+    dev:     { allow: ["observability"], mode: read_write }
+    preprod: { allow: ["observability"], mode: read }
+    prod:    { allow: ["observability"], mode: read }
+
+  access-grafana-admin:
+    dev:     { allow: ["observability"], mode: read_write }
+    preprod: { allow: ["observability"], mode: read }
+    prod:    { allow: ["observability"], mode: read }
+
+  access-kafka-ui:
+    dev:     { allow: ["infra"], mode: read }
+    preprod: { allow: ["infra"], mode: read }
+    prod:    { allow: ["infra"], mode: read }
+
+  access-minio-read:
+    dev:     { allow: ["infra"], mode: read }
+    preprod: { allow: ["infra"], mode: read }
+    prod:    { allow: ["infra"], mode: read }
+
+  access-minio-write:
+    dev:     { allow: ["infra"], mode: read_write }
+    preprod: { allow: ["infra"], mode: read }
+    prod:    { allow: ["infra"], mode: read }
+
+  access-corp-docs:
+    dev:     { allow: ["corp", "data"], mode: read }
+    preprod: { allow: ["corp", "data"], mode: read }
+    prod:    { allow: ["corp", "data"], mode: read }
+
+  access-asrax-studio:
+    dev:     { allow: ["marketing"], mode: read_write }
+    preprod: { allow: ["marketing"], mode: read }
+    prod:    { allow: ["marketing"], mode: read }
+
+  am-ops:
+    dev:     { allow: ["*"], deny: ["identity"], mode: read_write }
+    preprod: { allow: ["infra", "observability", "workflows", "support", "billing", "release", "notifications"], mode: read_write, fallback_read: ["*"] }
+    prod:    { allow: ["support", "billing", "notifications"], mode: read_write, fallback_read: ["*"] }
+
+  jarvis-viewer:
+    dev:     { allow: ["jarvis", "observability"], mode: read }
+    preprod: { allow: ["jarvis", "observability"], mode: read }
+    prod:    { allow: ["jarvis", "observability"], mode: read }
+
+  jarvis-operator:
+    dev:     { allow: ["jarvis", "infra", "observability", "workflows"], mode: read_write }
+    preprod: { allow: ["jarvis", "observability"], mode: read }
+    prod:    { allow: ["jarvis", "observability"], mode: read }
+
+  jarvis-approver:
+    dev:     { allow: ["jarvis", "infra", "observability", "workflows"], mode: read_write }
+    preprod: { allow: ["jarvis", "infra", "observability", "workflows"], mode: read_write }
+    prod:    { allow: ["jarvis", "observability"], mode: read }
+
+  jarvis-prod-approver:
+    dev:     { allow: ["jarvis", "observability"], mode: read }
+    preprod: { allow: ["jarvis", "observability"], mode: read }
+    prod:    { allow: ["jarvis", "infra", "observability", "workflows"], mode: read_write }
+
+  jarvis-admin:
+    dev:     { allow: ["jarvis", "infra", "observability", "workflows"], mode: read_write }
+    preprod: { allow: ["jarvis", "infra", "observability", "workflows"], mode: read_write }
+    prod:    { allow: ["jarvis", "infra", "observability", "workflows"], mode: read_write }

@@ -30,6 +30,7 @@ def test_plugin_split_and_inventory():
     assert plugin_for_slug("am-dev-agent") == "developer"
     assert plugin_for_slug("jarvis-api") == "jarvis"
     assert plugin_for_slug("gitnexus") == "developer"
+    assert plugin_for_slug("supops") == "infra"
     assert "ewaybill" not in INVENTORIED_SLUGS
     assert "gstr" not in INVENTORIED_SLUGS
 

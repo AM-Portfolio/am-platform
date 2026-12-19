@@ -101,7 +101,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
             url=cluster_service_url("am-support-agent", "am-agents", 8080, path="/mcp", env=active_env),
             prefix="support",
             visibility="internal",
-            required_roles=("am-ops", "am-admin"),
+            required_roles=("access-support", "am-ops", "am-admin"),
             plugin="support",
         ),
         UpstreamServerConfig(
@@ -134,6 +134,23 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
             visibility="internal",
             required_roles=("team-apps", "team-platform", "am-ops", "am-admin"),
             plugin="developer",
+        ),
+        UpstreamServerConfig(
+            slug="supops",
+            url=os.getenv(
+                "SUPOPS_MCP_URL",
+                {
+                    "dev": "https://sup-dev.asrax.in/api/mcp",
+                    "preprod": "https://sup-preprod.asrax.in/api/mcp",
+                    "prod": "https://sup.asrax.in/api/mcp",
+                }.get(active_env, "https://sup-dev.asrax.in/api/mcp"),
+            ),
+            prefix="supops",
+            visibility="internal",
+            required_roles=("team-platform", "am-ops", "am-admin"),
+            auth_mode="bearer_env",
+            auth_env="SUPOPS_MCP_TOKEN",
+            plugin="infra",
         ),
     )
 

@@ -72,6 +72,7 @@ ROLE_CATALOG: dict[str, RoleInfo] = {
     "access-minio-write": RoleInfo("access-minio-write", "MinIO write", True),
     "access-kafka-ui": RoleInfo("access-kafka-ui", "Kafka UI / ops checks", True),
     "access-release": RoleInfo("access-release", "Mobile/app release engineers", True),
+    "access-support": RoleInfo("access-support", "Support agent and desk operators", True),
 }
 
 ROLE_ALIASES: dict[str, str] = {

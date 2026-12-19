@@ -5,6 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
+from am_platform_security.openfga_client import (
+    _clean_roles,
+    get_authorizer,
+)
+
 ENVS: tuple[str, ...] = ("dev", "preprod", "prod")
 _WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -30,25 +35,6 @@ ROLE_ALIASES: dict[str, str] = {
     "qa_operator": "access-qa-portal",
 }
 
-_DEV_RW_ROLES = frozenset(
-    {
-        "team-apps",
-        "team-platform",
-        "team-data",
-        "marketing",
-        "access-qa-portal",
-        "access-bytebase-dba",
-        "access-minio-write",
-        "access-release",
-        "access-grafana-editor",
-        "access-grafana-admin",
-        "access-asrax-studio",
-        ROLE_JARVIS_OPERATOR,
-        ROLE_JARVIS_APPROVER,
-        ROLE_JARVIS_ADMIN,
-    }
-)
-
 
 @dataclass(frozen=True, slots=True)
 class AuthDecision:
@@ -67,16 +53,8 @@ def normalize_env(env: str | None, *, default: str = "dev") -> str:
 
 
 def canonicalize_roles(roles: Iterable[str]) -> tuple[str, ...]:
-    """Map role aliases to canonical Keycloak role names without injecting defaults."""
-    out: list[str] = []
-    for raw in roles:
-        name = str(raw or "").strip().lower()
-        if not name or name in ("offline_access", "uma_authorization") or name.startswith("default-roles-"):
-            continue
-        canonical = ROLE_ALIASES.get(name, name)
-        if canonical not in out:
-            out.append(canonical)
-    return tuple(out)
+    """Map role aliases and strip Keycloak built-in roles without injecting defaults."""
+    return _clean_roles(roles)
 
 
 def is_env_action_allowed(
@@ -85,42 +63,17 @@ def is_env_action_allowed(
     resource: str,
     *,
     is_write: bool = False,
+    principal: str = "unknown",
 ) -> bool:
-    """Enforce per-env (dev/preprod/prod) read/write policy across roles and resources."""
+    """Delegate per-env (dev/preprod/prod) RBAC check to OpenFGA or YamlPolicyEngine."""
     norm_env = normalize_env(env)
-    norm_roles = set(canonicalize_roles(roles))
-    if not norm_roles:
-        return False
-    if ROLE_AM_ADMIN in norm_roles:
-        return True
-
-    # Live users (am-user) are strictly isolated to prod finance (am-fin-agent) only.
-    if norm_roles == {ROLE_AM_USER}:
-        return norm_env == "prod" and resource == "finance"
-
-    if not is_write:
-        return True
-
-    if norm_env == "dev":
-        if ROLE_AM_OPS in norm_roles and resource != "identity":
-            return True
-        return bool(norm_roles & _DEV_RW_ROLES)
-
-    if norm_env == "preprod":
-        if ROLE_AM_OPS in norm_roles and resource != "identity":
-            return True
-        if resource == "jarvis" and bool(norm_roles & {ROLE_JARVIS_APPROVER, ROLE_JARVIS_ADMIN}):
-            return True
-        if resource == "marketing" and "marketing" in norm_roles:
-            return True
-        return False
-
-    # prod: strict write gate
-    if resource == "jarvis" and bool(norm_roles & {ROLE_JARVIS_PROD_APPROVER, ROLE_JARVIS_ADMIN}):
-        return True
-    if ROLE_AM_OPS in norm_roles and resource in {"support", "billing", "notifications"}:
-        return True
-    return False
+    return get_authorizer().check(
+        principal=principal,
+        roles=roles,
+        env=norm_env,
+        resource=resource,
+        is_write=is_write,
+    )
 
 
 def authorize_request(
