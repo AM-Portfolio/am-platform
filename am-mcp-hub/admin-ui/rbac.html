@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>AM MCP Hub · OpenFGA RBAC</title>
+  <link rel="stylesheet" href="/admin/assets/shell.css"/>
+  <style>
+    .rbac-panel {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .rbac-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+    }
+    table.rbac-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    table.rbac-table th, table.rbac-table td {
+      text-align: left;
+      padding: 0.55rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    table.rbac-table th {
+      background: #fafafa;
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.45rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border: 1px solid var(--line);
+      background: #f8fafc;
+    }
+    .badge.writer { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .badge.reader { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+    .badge.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .badge.deny { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .check-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .code-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .code-chips code {
+      font-size: 0.76rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: 6px;
+      background: #f1f5f9;
+    }
+  </style>
+</head>
+<body>
+<div class="hub-page">
+  <header class="hub-page-head">
+    <h1>OpenFGA RBAC &amp; Tools</h1>
+    <p class="subhead">Live OpenFGA store tuples, autonomous <code>*-svc</code> agent identities, and plugin/tool authorization matrix.</p>
+    <div class="hub-toolbar">
+      <span class="pill" id="fgaStatusPill">OpenFGA: loading…</span>
+      <span class="pill" id="storePill">Store: —</span>
+      <span class="pill" id="tuplesPill">0 tuples</span>
+      <span class="pill" id="rolesPill">0 roles</span>
+      <span class="pill" id="agentsPill">0 agents</span>
+      <button class="btn" id="reloadBtn" type="button">Reload</button>
+    </div>
+  </header>
+
+  <div class="hub-page-body">
+    <div class="rbac-panel">
+      <div class="check-grid">
+        <strong>Live Check:</strong>
+        <select id="chkRole"></select>
+        <select id="chkEnv">
+          <option value="dev">dev</option>
+          <option value="preprod">preprod</option>
+          <option value="prod">prod</option>
+        </select>
+        <select id="chkPlugin"></select>
+        <select id="chkMode">
+          <option value="false">read</option>
+          <option value="true">write</option>
+        </select>
+        <button class="btn primary" id="chkBtn" type="button">Evaluate</button>
+        <span id="chkResult"></span>
+      </div>
+    </div>
+
+    <div class="hub-chips" id="tabChips" style="margin-bottom:12px">
+      <button type="button" class="hub-chip active" data-tab="tuples">OpenFGA Tuples</button>
+      <button type="button" class="hub-chip" data-tab="agents">Service Accounts (*-svc)</button>
+      <button type="button" class="hub-chip" data-tab="plugins">Plugins &amp; Tools</button>
+      <button type="button" class="hub-chip" data-tab="roles">Roles Matrix</button>
+    </div>
+
+    <div id="tab-tuples">
+      <div class="hub-toolbar" style="margin-bottom:10px">
+        <input type="search" id="tupleSearch" placeholder="Filter user/role, env, or plugin…" autocomplete="off"/>
+        <select id="envFilter">
+          <option value="">All envs</option>
+          <option value="dev/">dev</option>
+          <option value="preprod/">preprod</option>
+          <option value="prod/">prod</option>
+        </select>
+        <select id="relFilter">
+          <option value="">All relations</option>
+          <option value="writer">writer</option>
+          <option value="reader">reader</option>
+          <option value="admin">admin</option>
+        </select>
+      </div>
+      <div class="rbac-panel">
+        <div class="check-grid">
+          <strong>Tuple Editor:</strong>
+          <input type="text" id="mutUser" placeholder="role:team-apps#assignee or user:alice@asrax.in" style="min-width:16rem"/>
+          <select id="mutRel">
+            <option value="reader">reader</option>
+            <option value="writer">writer</option>
+            <option value="admin">admin</option>
+          </select>
+          <input type="text" id="mutObj" placeholder="service_env:dev/developer" style="min-width:14rem"/>
+          <button class="btn primary" id="writeTupleBtn" type="button">Grant</button>
+          <button class="btn" id="deleteTupleBtn" type="button">Revoke</button>
+          <span id="mutStatus"></span>
+        </div>
+      </div>
+      <div class="rbac-table-wrap">
+        <table class="rbac-table">
+          <thead><tr><th>User / Role</th><th>Relation</th><th>Service / Env Object</th></tr></thead>
+          <tbody id="tuplesBody"><tr><td colspan="3">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-agents" hidden>
+      <div class="rbac-table-wrap">
+        <table class="rbac-table">
+          <thead><tr><th>Client ID</th><th>Description</th><th>Vault Path</th><th>Roles by Env</th></tr></thead>
+          <tbody id="agentsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-plugins" hidden>
+      <div class="rbac-table-wrap">
+        <table class="rbac-table">
+          <thead><tr><th>Plugin</th><th>Upstreams</th><th>Tool Prefixes</th><th>Read Tools</th><th>Write Tools</th></tr></thead>
+          <tbody id="pluginsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-roles" hidden>
+      <div class="rbac-table-wrap">
+        <table class="rbac-table">
+          <thead><tr><th>Role</th><th>dev</th><th>preprod</th><th>prod</th></tr></thead>
+          <tbody id="rolesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/admin/assets/shell.js"></script>
+<script>
+(function () {
+  let state = { openfga: { tuples: [] }, roles: {}, service_accounts: {}, plugins: {} };
+  let activeTab = "tuples";
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderTuples() {
+    const q = ($("tupleSearch").value || "").toLowerCase().trim();
+    const envF = $("envFilter").value || "";
+    const relF = $("relFilter").value || "";
+    const rows = (state.openfga.tuples || []).filter((t) => {
+      if (envF && !String(t.object || "").includes(envF)) return false;
+      if (relF && t.relation !== relF) return false;
+      if (q && !(t.user + " " + t.relation + " " + t.object).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (!rows.length) {
+      $("tuplesBody").innerHTML = '<tr><td colspan="3">No matching tuples.</td></tr>';
+      return;
+    }
+    $("tuplesBody").innerHTML = rows.map((t) =>
+      `<tr><td><code>${esc(t.user)}</code></td><td><span class="badge ${esc(t.relation)}">${esc(t.relation)}</span></td><td><code>${esc(t.object)}</code></td></tr>`
+    ).join("");
+  }
+
+  function renderAgents() {
+    const entries = Object.entries(state.service_accounts || {});
+    $("agentsBody").innerHTML = entries.map(([cid, cfg]) => {
+      const rolesByEnv = Object.entries(cfg.roles || {}).map(([env, rlist]) =>
+        `<div><strong>${esc(env)}:</strong> ${(rlist || []).map((r) => `<code>${esc(r)}</code>`).join(" ")}</div>`
+      ).join("");
+      return `<tr><td><code>${esc(cid)}</code></td><td>${esc(cfg.description)}</td><td><code>${esc(cfg.vault_secret)}</code></td><td>${rolesByEnv}</td></tr>`;
+    }).join("") || '<tr><td colspan="4">No service accounts configured.</td></tr>';
+  }
+
+  function renderPlugins() {
+    const entries = Object.entries(state.plugins || {});
+    $("pluginsBody").innerHTML = entries.map(([pid, cfg]) => {
+      const chips = (arr) => `<div class="code-chips">${(arr || []).map((x) => `<code>${esc(x)}</code>`).join("") || "—"}</div>`;
+      return `<tr>
+        <td><strong>${esc(pid)}</strong><div style="color:var(--muted);font-size:0.78rem">${esc(cfg.description)}</div></td>
+        <td>${chips(cfg.upstreams)}</td>
+        <td>${chips(cfg.tool_prefixes)}</td>
+        <td>${chips(cfg.read_tools)}</td>
+        <td>${chips(cfg.write_tools)}</td>
+      </tr>`;
+    }).join("") || '<tr><td colspan="5">No plugins loaded.</td></tr>';
+  }
+
+  function renderRoles() {
+    const fmtEnv = (cfg) => {
+      if (!cfg) return '<span class="badge deny">denied</span>';
+      const allow = (cfg.allow || []).join(", ") || "none";
+      const ro = (cfg.read_only || []).length ? ` (RO: ${cfg.read_only.join(", ")})` : "";
+      const deny = (cfg.deny || []).length ? ` (deny: ${cfg.deny.join(", ")})` : "";
+      return `<span class="badge ${cfg.mode === "read_write" ? "writer" : "reader"}">${esc(cfg.mode)}</span> <code>${esc(allow + ro + deny)}</code>`;
+    };
+    const entries = Object.entries(state.roles || {});
+    $("rolesBody").innerHTML = entries.map(([rname, envs]) =>
+      `<tr><td><code>${esc(rname)}</code></td><td>${fmtEnv(envs.dev)}</td><td>${fmtEnv(envs.preprod)}</td><td>${fmtEnv(envs.prod)}</td></tr>`
+    ).join("");
+  }
+
+  function populateCheckSelectors() {
+    const roleNames = Object.keys(state.roles || {});
+    const pluginNames = Object.keys(state.plugins || {});
+    $("chkRole").innerHTML = roleNames.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
+    $("chkPlugin").innerHTML = pluginNames.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+  }
+
+  async function loadAll() {
+    $("fgaStatusPill").textContent = "OpenFGA: loading…";
+    const resp = await fetch("/api/v1/openfga/overview", { credentials: "same-origin" });
+    if (!resp.ok) {
+      $("fgaStatusPill").textContent = "OpenFGA: auth required (" + resp.status + ")";
+      return;
+    }
+    state = await resp.json();
+    const fga = state.openfga || {};
+    $("fgaStatusPill").textContent = fga.connected ? "OpenFGA: connected" : "OpenFGA: fallback (" + (fga.error || "offline") + ")";
+    $("storePill").textContent = "Store: " + (fga.store_id || "—");
+    $("tuplesPill").textContent = (fga.total_tuples || (fga.tuples || []).length) + " tuples";
+    $("rolesPill").textContent = Object.keys(state.roles || {}).length + " roles";
+    $("agentsPill").textContent = Object.keys(state.service_accounts || {}).length + " agents";
+    populateCheckSelectors();
+    renderTuples();
+    renderAgents();
+    renderPlugins();
+    renderRoles();
+  }
+
+  $("tabChips").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-tab]");
+    if (!btn) return;
+    activeTab = btn.getAttribute("data-tab");
+    $("tabChips").querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+    ["tuples", "agents", "plugins", "roles"].forEach((t) => {
+      $("tab-" + t).hidden = t !== activeTab;
+    });
+  });
+
+  $("tupleSearch").addEventListener("input", renderTuples);
+  $("envFilter").addEventListener("change", renderTuples);
+  $("relFilter").addEventListener("change", renderTuples);
+  $("reloadBtn").addEventListener("click", loadAll);
+
+  $("chkBtn").addEventListener("click", async () => {
+    $("chkResult").innerHTML = "checking…";
+    const resp = await fetch("/api/v1/openfga/check", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        roles: [$("chkRole").value],
+        env: $("chkEnv").value,
+        resource: $("chkPlugin").value,
+        is_write: $("chkMode").value === "true",
+      }),
+    });
+    const d = await resp.json();
+    const cls = d.allowed ? "ok" : "deny";
+    $("chkResult").innerHTML = `<span class="badge ${cls}">${d.allowed ? "ALLOWED" : "DENIED"}</span> <small>(${esc(d.backend)})</small>`;
+  });
+
+  async function mutateTuple(action) {
+    $("mutStatus").textContent = action + "…";
+    const resp = await fetch("/api/v1/openfga/tuples", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action,
+        user: $("mutUser").value.trim(),
+        relation: $("mutRel").value,
+        object: $("mutObj").value.trim(),
+      }),
+    });
+    const d = await resp.json();
+    $("mutStatus").textContent = d.ok ? action + " ok" : "err: " + (d.error || resp.status);
+    if (d.ok) await loadAll();
+  }
+
+  $("writeTupleBtn").addEventListener("click", () => mutateTuple("write"));
+  $("deleteTupleBtn").addEventListener("click", () => mutateTuple("delete"));
+
+  loadAll();
+})();
+</script>
+</body>
+</html>

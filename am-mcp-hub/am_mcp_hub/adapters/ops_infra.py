@@ -247,4 +247,76 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             required_roles=("am-ops", "am-admin"),
             is_write=True,
         ),
+        domain_tool(
+            "openfga_list_tuples",
+            "List OpenFGA authorization tuples (filterable by user/role or service_env object)",
+            lambda args: _openfga_list(args),
+            {"user": {"type": "string"}, "object": {"type": "string"}, "limit": {"type": "integer"}},
+            plugin="identity",
+            required_roles=("am-ops", "am-admin"),
+        ),
+        domain_tool(
+            "openfga_check",
+            "Check whether roles are allowed read/write access to a service/plugin in an env",
+            lambda args: _openfga_check(args),
+            {
+                "roles": {"type": "array", "items": {"type": "string"}},
+                "env": {"type": "string"},
+                "resource": {"type": "string"},
+                "is_write": {"type": "boolean"},
+            },
+            plugin="identity",
+            required_roles=("am-ops", "am-admin"),
+        ),
+        domain_tool(
+            "openfga_write_tuple",
+            "Grant an OpenFGA tuple (am-admin only)",
+            lambda args: _openfga_mutate("write", args),
+            {"user": {"type": "string"}, "relation": {"type": "string"}, "object": {"type": "string"}},
+            plugin="identity",
+            required_roles=("am-admin",),
+            is_write=True,
+        ),
+        domain_tool(
+            "openfga_delete_tuple",
+            "Revoke an OpenFGA tuple (am-admin only)",
+            lambda args: _openfga_mutate("delete", args),
+            {"user": {"type": "string"}, "relation": {"type": "string"}, "object": {"type": "string"}},
+            plugin="identity",
+            required_roles=("am-admin",),
+            is_write=True,
+        ),
     ]
+
+
+async def _openfga_list(args: dict[str, Any]) -> dict[str, Any]:
+    from am_mcp_hub.services.openfga_service import list_openfga_tuples
+
+    return await list_openfga_tuples(
+        user_filter=str(args.get("user") or ""),
+        object_filter=str(args.get("object") or ""),
+        limit=int(args.get("limit") or 200),
+    )
+
+
+async def _openfga_check(args: dict[str, Any]) -> dict[str, Any]:
+    from am_mcp_hub.services.openfga_service import check_openfga_access
+
+    roles = [str(r) for r in (args.get("roles") or []) if str(r).strip()]
+    return await check_openfga_access(
+        roles=roles,
+        env=str(args.get("env") or "dev"),
+        resource=str(args.get("resource") or "platform"),
+        is_write=bool(args.get("is_write")),
+    )
+
+
+async def _openfga_mutate(action: str, args: dict[str, Any]) -> dict[str, Any]:
+    from am_mcp_hub.services.openfga_service import mutate_openfga_tuple
+
+    return await mutate_openfga_tuple(
+        action=action,
+        user=str(args.get("user") or ""),
+        relation=str(args.get("relation") or "reader"),
+        obj=str(args.get("object") or ""),
+    )

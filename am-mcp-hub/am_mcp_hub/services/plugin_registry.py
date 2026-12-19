@@ -146,8 +146,8 @@ _DEFAULT_PLUGINS: tuple[PluginSpec, ...] = (
         id="identity",
         path="identity",
         connect_roles=("am-admin", "am-ops"),
-        tool_prefixes=("keycloak_",),
-        host_slugs=("keycloak", "keycloak-kind-nonprod"),
+        tool_prefixes=("keycloak_", "openfga_"),
+        host_slugs=("keycloak", "keycloak-kind-nonprod", "openfga"),
     ),
     PluginSpec(
         id="infra",

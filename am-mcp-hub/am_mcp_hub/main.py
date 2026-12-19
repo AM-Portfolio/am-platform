@@ -173,6 +173,11 @@ if ADMIN_DIR.is_dir():
     async def catalog_ui():
         return FileResponse(ADMIN_DIR / "catalog.html")
 
+    @app.get("/rbac")
+    @app.get("/rbac/")
+    async def rbac_ui():
+        return FileResponse(ADMIN_DIR / "rbac.html")
+
     @app.get("/google")
     @app.get("/google/")
     async def google_ui():

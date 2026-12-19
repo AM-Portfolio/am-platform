@@ -25,6 +25,7 @@
       tasks: "tasks",
       tools: "tools",
       catalog: "catalog",
+      rbac: "rbac",
       google: "google",
       admin: "admin",
     };
@@ -106,6 +107,7 @@
     { sec: "Ops" },
     { href: "/tools/", label: "Tools playground", match: ["/tools"] },
     { href: "/catalog/", label: "Tool catalog", match: ["/catalog"] },
+    { href: "/rbac/", label: "OpenFGA RBAC", match: ["/rbac"] },
     { href: "/google/", label: "Google", match: ["/google"] },
     { href: "/admin/", label: "Integrations", match: ["/admin"] },
     { href: "/docs", label: "API docs", match: ["/docs"], external: true },
