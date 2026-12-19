@@ -9,7 +9,11 @@ from typing import Any
 import httpx
 import yaml
 
-from am_platform_security.openfga_client import get_authorizer, load_policy
+try:
+    from am_platform_security.openfga_client import get_authorizer, load_policy
+except ImportError:  # pragma: no cover - container builds may omit libraries/am-platform-security
+    get_authorizer = None  # type: ignore[assignment]
+    load_policy = None  # type: ignore[assignment]
 
 
 def _sec_dir() -> Path | None:
@@ -111,18 +115,73 @@ async def check_openfga_access(
     is_write: bool = False,
     principal: str = "ui-check",
 ) -> dict[str, Any]:
-    engine = get_authorizer()
-    allowed = engine.check(
-        principal=principal,
-        roles=roles,
-        env=env,
-        resource=resource,
-        is_write=is_write,
-    )
+    if get_authorizer is not None:
+        engine = get_authorizer()
+        allowed = engine.check(
+            principal=principal,
+            roles=roles,
+            env=env,
+            resource=resource,
+            is_write=is_write,
+        )
+        return {
+            "ok": True,
+            "allowed": bool(allowed),
+            "backend": type(engine).__name__,
+            "env": env,
+            "resource": resource,
+            "is_write": is_write,
+            "roles": roles,
+        }
+
+    api_url, store_id, headers = _openfga_conn()
+    relation = "writer" if is_write else "reader"
+    obj = f"service_env:{env.strip().lower()}/{resource.strip().lower()}"
+    if api_url and store_id:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                for role in roles:
+                    resp = await client.post(
+                        f"{api_url}/stores/{store_id}/check",
+                        headers=headers,
+                        json={
+                            "tuple_key": {
+                                "user": f"role:{role.strip().lower()}#assignee",
+                                "relation": relation,
+                                "object": obj,
+                            }
+                        },
+                    )
+                    resp.raise_for_status()
+                    if resp.json().get("allowed"):
+                        return {
+                            "ok": True,
+                            "allowed": True,
+                            "backend": "OpenFGAHTTP",
+                            "env": env,
+                            "resource": resource,
+                            "is_write": is_write,
+                            "roles": roles,
+                        }
+            return {
+                "ok": True,
+                "allowed": False,
+                "backend": "OpenFGAHTTP",
+                "env": env,
+                "resource": resource,
+                "is_write": is_write,
+                "roles": roles,
+            }
+        except Exception:
+            pass
+
+    from am_mcp_core import is_env_action_allowed
+
+    allowed = is_env_action_allowed(env, roles, resource, is_write=is_write)
     return {
         "ok": True,
         "allowed": bool(allowed),
-        "backend": type(engine).__name__,
+        "backend": "am_mcp_core",
         "env": env,
         "resource": resource,
         "is_write": is_write,
@@ -157,9 +216,33 @@ async def mutate_openfga_tuple(
     return {"ok": True, "action": action, "tuple": tuple_key}
 
 
+def _fallback_plugins_from_registry() -> dict[str, Any]:
+    from am_mcp_hub.services.plugin_registry import list_plugins
+
+    out: dict[str, Any] = {}
+    for p in list_plugins():
+        out[p.id] = {
+            "description": f"Connect roles: {', '.join(p.connect_roles)}",
+            "upstreams": list(p.upstream_slugs),
+            "tool_prefixes": list(p.tool_prefixes),
+            "read_tools": list(p.tool_names),
+            "write_tools": [],
+        }
+    return out
+
+
+def _fallback_roles_from_catalog() -> dict[str, Any]:
+    from am_mcp_hub.services.role_catalog import ROLE_CATALOG
+
+    return {name: {} for name in ROLE_CATALOG}
+
+
 def load_rbac_catalogs() -> dict[str, Any]:
+    roles = load_policy() if load_policy is not None else _fallback_roles_from_catalog()
+    service_accounts = _load_yaml_section("service-accounts.yaml", "service_accounts")
+    plugins = _load_yaml_section("tools-catalog.yaml", "plugins") or _fallback_plugins_from_registry()
     return {
-        "roles": load_policy(),
-        "service_accounts": _load_yaml_section("service-accounts.yaml", "service_accounts"),
-        "plugins": _load_yaml_section("tools-catalog.yaml", "plugins"),
+        "roles": roles,
+        "service_accounts": service_accounts,
+        "plugins": plugins,
     }
