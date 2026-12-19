@@ -98,7 +98,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
     async def keycloak_list_users(args: dict[str, Any]) -> dict[str, Any]:
         return await _keycloak(
             "GET",
-            str(args.get("realm") or "asrax"),
+            str(args.get("realm") or ""),
             "/users",
             params={"search": args.get("search", ""), "max": args.get("max", 20)},
         )
@@ -107,7 +107,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
         uid = str(args.get("user_id") or "").strip()
         if not uid:
             return {"ok": False, "error": "user_id is required"}
-        return await _keycloak("GET", str(args.get("realm") or "asrax"), f"/users/{uid}")
+        return await _keycloak("GET", str(args.get("realm") or ""), f"/users/{uid}")
 
     async def keycloak_create_user(args: dict[str, Any]) -> dict[str, Any]:
         username = str(args.get("username") or "").strip()
@@ -120,16 +120,16 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             "lastName": args.get("last_name", ""),
             "enabled": bool(args.get("enabled", True)),
         }
-        return await _keycloak("POST", str(args.get("realm") or "asrax"), "/users", json_body=body)
+        return await _keycloak("POST", str(args.get("realm") or ""), "/users", json_body=body)
 
     async def keycloak_list_roles(args: dict[str, Any]) -> dict[str, Any]:
-        return await _keycloak("GET", str(args.get("realm") or "asrax"), "/roles")
+        return await _keycloak("GET", str(args.get("realm") or ""), "/roles")
 
     async def keycloak_get_user_roles(args: dict[str, Any]) -> dict[str, Any]:
         uid = str(args.get("user_id") or "").strip()
         if not uid:
             return {"ok": False, "error": "user_id is required"}
-        return await _keycloak("GET", str(args.get("realm") or "asrax"), f"/users/{uid}/role-mappings/realm")
+        return await _keycloak("GET", str(args.get("realm") or ""), f"/users/{uid}/role-mappings/realm")
 
     async def keycloak_assign_roles(args: dict[str, Any]) -> dict[str, Any]:
         uid = str(args.get("user_id") or "").strip()
@@ -137,7 +137,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             return {"ok": False, "error": "user_id is required"}
         return await _keycloak(
             "POST",
-            str(args.get("realm") or "asrax"),
+            str(args.get("realm") or ""),
             f"/users/{uid}/role-mappings/realm",
             json_body=args.get("roles") or [],
         )
@@ -148,7 +148,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             return {"ok": False, "error": "user_id is required"}
         return await _keycloak(
             "DELETE",
-            str(args.get("realm") or "asrax"),
+            str(args.get("realm") or ""),
             f"/users/{uid}/role-mappings/realm",
             json_body=args.get("roles") or [],
         )
@@ -156,7 +156,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
     async def keycloak_list_clients(args: dict[str, Any]) -> dict[str, Any]:
         return await _keycloak(
             "GET",
-            str(args.get("realm") or "asrax"),
+            str(args.get("realm") or ""),
             "/clients",
             params={"clientId": args.get("client_id")} if args.get("client_id") else None,
         )
@@ -165,12 +165,12 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
         cid = str(args.get("client_uuid") or "").strip()
         if not cid:
             return {"ok": False, "error": "client_uuid is required"}
-        return await _keycloak("GET", str(args.get("realm") or "asrax"), f"/clients/{cid}/roles")
+        return await _keycloak("GET", str(args.get("realm") or ""), f"/clients/{cid}/roles")
 
     async def keycloak_list_groups(args: dict[str, Any]) -> dict[str, Any]:
         return await _keycloak(
             "GET",
-            str(args.get("realm") or "asrax"),
+            str(args.get("realm") or ""),
             "/groups",
             params={"search": args.get("search", ""), "max": args.get("max", 50)},
         )
@@ -182,7 +182,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             return {"ok": False, "error": "user_id and password are required"}
         return await _keycloak(
             "PUT",
-            str(args.get("realm") or "asrax"),
+            str(args.get("realm") or ""),
             f"/users/{uid}/reset-password",
             json_body={"type": "password", "value": pw, "temporary": bool(args.get("temporary", True))},
         )
