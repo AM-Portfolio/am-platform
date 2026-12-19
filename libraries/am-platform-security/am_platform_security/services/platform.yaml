@@ -1,8 +1,8 @@
 id: platform
-description: "AM MCP Hub core, skills/agents/rules catalog, tasks, LiteLLM, and Vault"
+description: "AM MCP Hub core, skills/agents/rules catalog, tasks, and LiteLLM"
 connect_roles: ["am-viewer", "team-platform", "am-ops", "am-admin"]
-tool_prefixes: ["hub_", "catalog_", "list_", "get_", "task_", "litellm_", "vault_"]
-host_slugs: ["asrax", "am-mcp-hub", "litellm", "vault"]
+tool_prefixes: ["hub_", "catalog_", "list_", "get_", "task_", "litellm_"]
+host_slugs: ["asrax", "am-mcp-hub", "litellm"]
 upstreams: []
 tools:
   - { name: hub_status, description: "List enabled AM MCP Hub integrations and Vault ref status", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
@@ -22,7 +22,3 @@ tools:
   - { name: task_complete_phase, description: "Complete a phase of a hub task", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
   - { name: task_complete, description: "Mark a hub task complete", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
   - { name: litellm_list_models, description: "List available LiteLLM models", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
-  - { name: vault_health, description: "Check HashiCorp Vault health", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
-  - { name: vault_list_secrets, description: "List Vault KV v2 secret keys under a mount/path", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
-  - { name: vault_read_secret, description: "Read a Vault KV v2 secret", mode: read, roles: ["am-ops", "am-admin"] }
-  - { name: vault_write_secret, description: "Write/update a Vault KV v2 secret", mode: write, roles: ["am-ops", "am-admin"] }

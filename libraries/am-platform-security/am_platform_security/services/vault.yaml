@@ -1,0 +1,31 @@
+id: vault
+description: "HashiCorp Vault KV v2 secrets, metadata, mounts, and ACL policies (high-security admin/ops gating)"
+connect_roles: ["team-platform", "am-ops", "am-admin"]
+tool_prefixes: ["vault_"]
+host_slugs: ["vault"]
+upstreams: []
+tools:
+  - { name: vault_health, description: "Check HashiCorp Vault health", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: vault_list_secrets, description: "List Vault KV v2 secret keys under a mount/path", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: vault_read_metadata, description: "Read Vault KV v2 secret metadata and version history (no values)", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: vault_read_secret, description: "Read a Vault KV v2 secret (am-admin only; redacted by default)", mode: read, roles: ["am-admin"] }
+  - { name: vault_write_secret, description: "Write/overwrite a Vault KV v2 secret", mode: write, roles: ["am-ops", "am-admin"] }
+  - { name: vault_patch_secret, description: "Merge-patch keys in a Vault KV v2 secret", mode: write, roles: ["am-ops", "am-admin"] }
+  - { name: vault_delete_secret, description: "Soft-delete Vault KV v2 secret versions (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_undelete_secret, description: "Restore soft-deleted Vault KV v2 secret versions (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_destroy_secret, description: "Permanently destroy Vault KV v2 secret versions (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_list_mounts, description: "List enabled Vault secret engines/mounts", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_list_policies, description: "List Vault ACL policies", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_read_policy, description: "Read a Vault ACL policy", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_write_policy, description: "Create or update a Vault ACL policy (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_delete_policy, description: "Delete a Vault ACL policy (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_seal_status, description: "Check Vault seal status and cluster state", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: vault_list_auth, description: "List enabled Vault auth methods", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_enable_mount, description: "Enable a Vault secrets engine mount (am-admin only)", mode: create, roles: ["am-admin"] }
+  - { name: vault_update_metadata, description: "Update Vault KV v2 secret metadata and versioning (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_delete_metadata, description: "Permanently delete all versions and metadata of a Vault KV v2 secret (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_list_auth_roles, description: "List roles for a Vault auth mount (kubernetes, approle, oidc)", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_read_auth_role, description: "Read a Vault auth role configuration", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_write_auth_role, description: "Create or update a Vault auth role (am-admin only)", mode: write, roles: ["am-admin"] }
+  - { name: vault_lookup_lease, description: "Inspect a Vault dynamic secret lease TTL and metadata", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_revoke_lease, description: "Revoke a Vault dynamic secret lease (am-admin only)", mode: write, roles: ["am-admin"] }

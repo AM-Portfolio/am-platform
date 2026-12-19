@@ -394,47 +394,6 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             },
         )
 
-    async def vault_list_secrets(args: dict[str, Any]) -> dict[str, Any]:
-        mount = str(args.get("mount") or "apps").strip().strip("/")
-        path = str(args.get("path") or "").strip().strip("/")
-        return await rest_json(
-            "LIST",
-            "VAULT_ADDR",
-            f"/v1/{mount}/metadata/{path}".rstrip("/"),
-            default_base_url="https://vault.asrax.in",
-            token_env="VAULT_TOKEN",
-            auth_scheme="raw",
-        )
-
-    async def vault_read_secret(args: dict[str, Any]) -> dict[str, Any]:
-        mount = str(args.get("mount") or "apps").strip().strip("/")
-        path = str(args.get("path") or "").strip().strip("/")
-        if not path:
-            return {"ok": False, "error": "path is required"}
-        return await rest_json(
-            "GET",
-            "VAULT_ADDR",
-            f"/v1/{mount}/data/{path}",
-            default_base_url="https://vault.asrax.in",
-            token_env="VAULT_TOKEN",
-            auth_scheme="raw",
-        )
-
-    async def vault_write_secret(args: dict[str, Any]) -> dict[str, Any]:
-        mount = str(args.get("mount") or "apps").strip().strip("/")
-        path = str(args.get("path") or "").strip().strip("/")
-        if not path:
-            return {"ok": False, "error": "path is required"}
-        return await rest_json(
-            "POST",
-            "VAULT_ADDR",
-            f"/v1/{mount}/data/{path}",
-            default_base_url="https://vault.asrax.in",
-            token_env="VAULT_TOKEN",
-            auth_scheme="raw",
-            json_body={"data": args.get("data") or {}},
-        )
-
     return [
         domain_tool(
             "keycloak_list_users",
@@ -639,31 +598,6 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             {"app_id": {"type": "string"}, "workflow_id": {"type": "string"}, "branch": {"type": "string"}},
             plugin="release",
             required_roles=("access-release", "am-ops", "am-admin"),
-            is_write=True,
-        ),
-        domain_tool(
-            "vault_list_secrets",
-            "List Vault KV v2 secret keys under a mount/path",
-            vault_list_secrets,
-            {"mount": {"type": "string"}, "path": {"type": "string"}},
-            plugin="platform",
-            required_roles=("team-platform", "am-ops", "am-admin"),
-        ),
-        domain_tool(
-            "vault_read_secret",
-            "Read a Vault KV v2 secret",
-            vault_read_secret,
-            {"mount": {"type": "string"}, "path": {"type": "string"}},
-            plugin="platform",
-            required_roles=("am-ops", "am-admin"),
-        ),
-        domain_tool(
-            "vault_write_secret",
-            "Write/update a Vault KV v2 secret",
-            vault_write_secret,
-            {"mount": {"type": "string"}, "path": {"type": "string"}, "data": {"type": "object"}},
-            plugin="platform",
-            required_roles=("am-ops", "am-admin"),
             is_write=True,
         ),
         domain_tool(

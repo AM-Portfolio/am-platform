@@ -77,7 +77,7 @@ def test_all_17_production_services_load_and_validate():
         "platform", "developer", "infra", "observability", "workflows",
         "notifications", "data", "marketing", "finance", "support",
         "jarvis", "release", "market-data", "product", "corp",
-        "billing", "identity",
+        "billing", "identity", "vault",
     }
     assert set(services.keys()) == expected_ids
     assert any(t.name == "grafana_query_logs" for t in services["observability"].tools)
@@ -93,5 +93,7 @@ def test_all_17_production_services_load_and_validate():
     assert any(t.name == "kafka_create_topic" and t.mode == "create" for t in services["infra"].tools)
     assert any(t.name == "keycloak_list_roles" for t in services["identity"].tools)
     assert any(t.name == "keycloak_remove_roles" and t.mode == "write" for t in services["identity"].tools)
+    assert any(t.name == "vault_patch_secret" and t.mode == "write" for t in services["vault"].tools)
+    assert any(t.name == "vault_destroy_secret" and tuple(t.roles) == ("am-admin",) and t.mode == "write" for t in services["vault"].tools)
     assert any(u.slug == "supops" for u in services["infra"].upstreams)
 
