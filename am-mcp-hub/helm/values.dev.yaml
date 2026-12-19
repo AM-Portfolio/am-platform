@@ -41,3 +41,13 @@ env:
   LAPTOP_ASRAX_DIR: "/tmp/laptop-asrax"
   LAPTOP_AM_DIR: "/tmp/laptop-am"
   PUBLIC_BASE_URL: "https://mcp-dev.asrax.in"
+  # Dev services
+  N8N_URL: "https://n8n-dev.asrax.in"
+  SUBSCRIPTION_SERVICE_URL: "https://am-dev.asrax.in"
+  # Prod infra services
+  ARGOCD_URL: "https://argocd.asrax.in"
+  MINIO_URL: "https://minio.asrax.in"
+  BYTEBASE_URL: "https://bytebase.asrax.in"
+  LITELLM_URL: "https://litellm.asrax.in"
+  GROWTHBOOK_API_URL: "https://api.growthbook.asrax.in"
+  KEYCLOAK_ADMIN_URL: "https://auth.asrax.in/auth"

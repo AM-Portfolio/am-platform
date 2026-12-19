@@ -68,6 +68,8 @@ async def rest_json(
             headers["X-Api-Key"] = tok
         elif auth_scheme.lower() == "x-n8n-api-key":
             headers["X-N8N-API-KEY"] = tok
+        elif auth_scheme.lower() == "x-vault-token":
+            headers["X-Vault-Token"] = tok
         else:
             headers["Authorization"] = f"{auth_scheme} {tok}"
     if extra_headers:
