@@ -2,6 +2,7 @@ from am_mcp_hub.adapters.business_data import build_business_and_data_tools
 from am_mcp_hub.adapters.notifications_obs import build_notifications_and_tempo_tools
 from am_mcp_hub.adapters.ops_infra import build_ops_and_release_tools
 from am_mcp_hub.adapters.registry import is_tool_allowed
+from am_mcp_hub.adapters.vault_tools import build_vault_tools
 from am_mcp_hub.adapters.workflows_dev import build_workflows_and_dev_tools
 from am_mcp_hub.services.auth import AuthContext
 
@@ -11,6 +12,7 @@ def _all_domain_tools() -> dict[str, dict]:
         build_notifications_and_tempo_tools()
         + build_workflows_and_dev_tools()
         + build_ops_and_release_tools()
+        + build_vault_tools()
         + build_business_and_data_tools()
     )
     return {t["name"]: t for t in items}

@@ -64,12 +64,13 @@ roles:
   team-platform:
     dev:
       {
-        allow: ["platform", "infra", "observability", "workflows", "developer"],
+        allow: ["platform", "infra", "observability", "workflows", "developer", "vault"],
         mode: read_write,
+        read_only: ["vault"],
       }
     preprod:
       {
-        allow: ["platform", "infra", "observability", "workflows", "developer"],
+        allow: ["platform", "infra", "observability", "workflows", "developer", "vault"],
         mode: read,
       }
     prod: { allow: ["observability", "infra"], mode: read }

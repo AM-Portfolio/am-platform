@@ -436,7 +436,7 @@ async def build_tools(
                     vault_health,
                     required_roles=_OPS,
                     required_scope="mcp:read",
-                    plugin="platform",
+                    plugin="vault",
                 )
             )
 
@@ -474,7 +474,7 @@ async def build_tools(
                     {"master_key": {"type": "string"}},
                     required_roles=_OPS,
                     required_scope="mcp:read",
-                    plugin="platform",
+                    plugin="vault",
                 )
             )
 
@@ -684,11 +684,13 @@ async def build_tools(
     from am_mcp_hub.adapters.business_data import build_business_and_data_tools
     from am_mcp_hub.adapters.notifications_obs import build_notifications_and_tempo_tools
     from am_mcp_hub.adapters.ops_infra import build_ops_and_release_tools
+    from am_mcp_hub.adapters.vault_tools import build_vault_tools
     from am_mcp_hub.adapters.workflows_dev import build_workflows_and_dev_tools
 
     tools.extend(build_notifications_and_tempo_tools())
     tools.extend(build_workflows_and_dev_tools())
     tools.extend(build_ops_and_release_tools())
+    tools.extend(build_vault_tools())
     tools.extend(build_business_and_data_tools())
     tools.extend(await build_upstream_tools(user_token=user_token))
     return tools
