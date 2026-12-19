@@ -51,4 +51,4 @@ env:
   LITELLM_URL: "https://litellm.asrax.in"
   GROWTHBOOK_API_URL: "https://growthbook.asrax.in/gbapi"
   KEYCLOAK_ADMIN_URL: "https://auth.asrax.in"
-  KEYCLOAK_REALM: "am-dev-realm"
+  KEYCLOAK_REALM: "am-realm"
