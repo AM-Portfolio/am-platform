@@ -1,0 +1,13 @@
+id: jarvis
+description: "ASRAX Jarvis AI control plane (missions, sessions, approvals)"
+connect_roles: ["jarvis-viewer", "jarvis-operator", "jarvis-approver", "jarvis-admin", "jarvis-prod-approver", "am-admin"]
+tool_prefixes: ["jarvis_"]
+host_slugs: ["jarvis-api"]
+upstreams:
+  - slug: jarvis-api
+    url_env: JARVIS_MCP_URL
+    default_url: "https://jarvis.asrax.in/mcp"
+    prefix: jarvis
+    visibility: internal
+    required_roles: ["jarvis-viewer", "jarvis-operator", "jarvis-approver", "jarvis-admin", "jarvis-prod-approver", "am-admin"]
+tools: []

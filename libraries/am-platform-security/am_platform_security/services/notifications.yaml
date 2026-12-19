@@ -1,0 +1,15 @@
+id: notifications
+description: "Novu notification workflows and AM Engage campaigns"
+connect_roles: ["team-apps", "am-ops", "am-admin"]
+tool_prefixes: ["novu_", "engage_"]
+host_slugs: ["novu", "am-engage"]
+upstreams: []
+tools:
+  - { name: novu_list_workflows, description: "List Novu notification workflows", mode: read, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: novu_subscriber_get, description: "Get a Novu subscriber profile by subscriber_id", mode: read, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: novu_trigger, description: "Trigger a Novu notification event", mode: write, roles: ["am-ops", "am-admin"] }
+  - name: engage_campaigns
+    description: "List AM Engage notification campaigns"
+    mode: read
+    roles: ["team-apps", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: AM_ENGAGE_URL, path: "/api/campaigns", token_env: AM_ENGAGE_API_KEY }

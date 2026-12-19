@@ -20,6 +20,9 @@ def _tool(
     description: str,
     handler: ToolHandler,
     properties: dict[str, Any] | None = None,
+    *,
+    required_roles: tuple[str, ...] = _DATA_ROLES,
+    is_write: bool = False,
 ) -> dict[str, Any]:
     return {
         "name": name,
@@ -31,8 +34,9 @@ def _tool(
         },
         "handler": handler,
         "visibility": "internal",
-        "required_roles": _DATA_ROLES,
-        "required_scope": "mcp:tools",
+        "required_roles": required_roles,
+        "required_scope": "mcp:write" if is_write else "mcp:tools",
+        "is_write": is_write,
         "plugin": "data",
     }
 
@@ -192,5 +196,7 @@ async def append_google_workspace_tools(
                 "name": {"type": "string"},
                 "arguments": {"type": "object"},
             },
+            required_roles=("team-data", "am-ops", "am-admin"),
+            is_write=True,
         )
     )

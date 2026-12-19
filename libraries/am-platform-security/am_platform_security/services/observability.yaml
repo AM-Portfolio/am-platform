@@ -1,0 +1,50 @@
+id: observability
+description: "Grafana, Loki logs, Prometheus metrics, Langfuse LLM traces, and Tempo distributed tracing"
+connect_roles: ["am-ops", "team-platform", "access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "am-admin"]
+tool_prefixes: ["langfuse_", "grafana_", "prometheus_", "tempo_"]
+host_slugs: ["langfuse", "grafana", "prometheus", "tempo"]
+upstreams: []
+tools:
+  # Grafana + Loki
+  - { name: grafana_health, description: "Check Grafana API health", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_list_dashboards, description: "Search/list Grafana dashboards", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_get_dashboard, description: "Get a Grafana dashboard JSON by uid", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_save_dashboard, description: "Create or update a Grafana dashboard", mode: write, roles: ["access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_delete_dashboard, description: "Delete a Grafana dashboard by uid", mode: write, roles: ["access-grafana-admin", "am-ops", "am-admin"] }
+  - { name: grafana_list_folders, description: "List Grafana folders", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_list_datasources, description: "List configured Grafana datasources (Loki, Prometheus, Tempo)", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_list_alerts, description: "List Grafana alert rules", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_create_annotation, description: "Create a Grafana deployment/incident annotation", mode: write, roles: ["access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_query_logs, description: "Query Loki logs via Grafana datasource proxy or LOKI_URL", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: grafana_query_metrics, description: "Query PromQL metrics via Grafana datasource proxy", mode: read, roles: ["access-grafana-viewer", "access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+
+  # Prometheus
+  - { name: prometheus_health, description: "Check Prometheus health", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: prometheus_query, description: "Execute an instant PromQL query", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: prometheus_query_range, description: "Execute a range PromQL query", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: prometheus_alerts, description: "List active Prometheus alerts", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: prometheus_rules, description: "List Prometheus recording and alerting rules", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: prometheus_targets, description: "List Prometheus scrape targets", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: prometheus_labels, description: "List Prometheus label names", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: prometheus_series, description: "Find Prometheus time series matching label selectors", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+
+  # Langfuse (LLM Observability)
+  - { name: langfuse_health, description: "Check Langfuse health", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_list_traces, description: "List LLM traces from Langfuse", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_get_trace, description: "Get a full Langfuse trace by trace_id", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_list_observations, description: "List Langfuse spans/generations/observations", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_get_observation, description: "Get a single Langfuse observation by id", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_list_sessions, description: "List Langfuse sessions", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_list_prompts, description: "List managed prompts in Langfuse", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_create_prompt, description: "Create/publish a Langfuse prompt version", mode: write, roles: ["access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_list_scores, description: "List evaluation scores in Langfuse", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_create_score, description: "Record an evaluation score in Langfuse", mode: write, roles: ["access-grafana-editor", "access-grafana-admin", "team-platform", "am-ops", "am-admin"] }
+  - { name: langfuse_list_datasets, description: "List evaluation datasets in Langfuse", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+
+  # Tempo (Distributed Tracing)
+  - { name: tempo_health, description: "Check Grafana Tempo readiness/status", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: tempo_search_traces, description: "Search distributed traces in Grafana Tempo via TraceQL", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: tempo_get_trace, description: "Fetch a full trace by trace_id from Grafana Tempo", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: tempo_list_tags, description: "List available span/resource tag names in Tempo", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: tempo_tag_values, description: "List values for a Tempo tag name", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }
+  - { name: tempo_metrics_query, description: "Run a TraceQL metrics query against Tempo", mode: read, roles: ["access-grafana-viewer", "team-platform", "am-ops", "am-admin"] }

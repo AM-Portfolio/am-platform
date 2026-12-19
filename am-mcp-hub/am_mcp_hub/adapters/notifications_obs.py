@@ -85,6 +85,24 @@ def build_notifications_and_tempo_tools() -> list[dict[str, Any]]:
             default_base_url="http://tempo.observability.svc.cluster.local:3200",
         )
 
+    async def tempo_health(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "TEMPO_URL", "/ready", default_base_url="http://tempo.observability.svc.cluster.local:3200")
+
+    async def tempo_list_tags(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "TEMPO_URL", "/api/v2/search/tags", default_base_url="http://tempo.observability.svc.cluster.local:3200")
+
+    async def tempo_tag_values(args: dict[str, Any]) -> dict[str, Any]:
+        tag = str(args.get("tag") or "").strip()
+        if not tag:
+            return {"ok": False, "error": "tag is required"}
+        return await rest_json("GET", "TEMPO_URL", f"/api/v2/search/tag/{tag}/values", default_base_url="http://tempo.observability.svc.cluster.local:3200")
+
+    async def tempo_metrics_query(args: dict[str, Any]) -> dict[str, Any]:
+        q = str(args.get("query") or "").strip()
+        if not q:
+            return {"ok": False, "error": "query (TraceQL metrics) is required"}
+        return await rest_json("GET", "TEMPO_URL", "/api/metrics/query_range", default_base_url="http://tempo.observability.svc.cluster.local:3200", params={"q": q})
+
     async def grafana_list_dashboards(args: dict[str, Any]) -> dict[str, Any]:
         return await rest_json(
             "GET",
@@ -268,6 +286,50 @@ def build_notifications_and_tempo_tools() -> list[dict[str, Any]]:
             params=params,
         )
 
+    async def grafana_save_dashboard(args: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("POST", "GRAFANA_URL", "/api/dashboards/db", token_env="GRAFANA_SERVICE_ACCOUNT_TOKEN", json_body=args)
+
+    async def grafana_delete_dashboard(args: dict[str, Any]) -> dict[str, Any]:
+        uid = str(args.get("uid") or "").strip()
+        if not uid:
+            return {"ok": False, "error": "uid is required"}
+        return await rest_json("DELETE", "GRAFANA_URL", f"/api/dashboards/uid/{uid}", token_env="GRAFANA_SERVICE_ACCOUNT_TOKEN")
+
+    async def grafana_list_folders(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "GRAFANA_URL", "/api/folders", token_env="GRAFANA_SERVICE_ACCOUNT_TOKEN")
+
+    async def grafana_create_annotation(args: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("POST", "GRAFANA_URL", "/api/annotations", token_env="GRAFANA_SERVICE_ACCOUNT_TOKEN", json_body=args)
+
+    async def prometheus_rules(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "PROMETHEUS_URL", "/api/v1/rules", default_base_url="http://prometheus-server.observability.svc.cluster.local:80")
+
+    async def prometheus_labels(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "PROMETHEUS_URL", "/api/v1/labels", default_base_url="http://prometheus-server.observability.svc.cluster.local:80")
+
+    async def prometheus_series(args: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "PROMETHEUS_URL", "/api/v1/series", default_base_url="http://prometheus-server.observability.svc.cluster.local:80", params={"match[]": args.get("match", "{}")})
+
+    async def langfuse_get_observation(args: dict[str, Any]) -> dict[str, Any]:
+        oid = str(args.get("observation_id") or "").strip()
+        if not oid:
+            return {"ok": False, "error": "observation_id is required"}
+        return await rest_json("GET", "LANGFUSE_BASE_URL", f"/api/public/observations/{oid}", extra_headers=_langfuse_headers())
+
+    async def langfuse_list_sessions(args: dict[str, Any]) -> dict[str, Any]:
+        params = {k: args[k] for k in ("limit", "page") if args.get(k) is not None}
+        return await rest_json("GET", "LANGFUSE_BASE_URL", "/api/public/sessions", extra_headers=_langfuse_headers(), params=params)
+
+    async def langfuse_create_prompt(args: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("POST", "LANGFUSE_BASE_URL", "/api/public/v2/prompts", extra_headers=_langfuse_headers(), json_body=args)
+
+    async def langfuse_create_score(args: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("POST", "LANGFUSE_BASE_URL", "/api/public/scores", extra_headers=_langfuse_headers(), json_body=args)
+
+    async def langfuse_list_datasets(args: dict[str, Any]) -> dict[str, Any]:
+        params = {k: args[k] for k in ("limit", "page") if args.get(k) is not None}
+        return await rest_json("GET", "LANGFUSE_BASE_URL", "/api/public/v2/datasets", extra_headers=_langfuse_headers(), params=params)
+
     return [
         domain_tool(
             "novu_list_workflows",
@@ -321,6 +383,10 @@ def build_notifications_and_tempo_tools() -> list[dict[str, Any]]:
             plugin="observability",
             required_roles=_OBS_READ,
         ),
+        domain_tool("tempo_health", "Check Grafana Tempo readiness/status", tempo_health, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("tempo_list_tags", "List available span/resource tag names in Tempo", tempo_list_tags, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("tempo_tag_values", "List values for a Tempo tag name", tempo_tag_values, {"tag": {"type": "string"}}, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("tempo_metrics_query", "Run a TraceQL metrics query against Tempo", tempo_metrics_query, {"query": {"type": "string"}}, plugin="observability", required_roles=_OBS_READ),
         domain_tool(
             "grafana_list_dashboards",
             "Search/list Grafana dashboards",
@@ -449,4 +515,16 @@ def build_notifications_and_tempo_tools() -> list[dict[str, Any]]:
             plugin="observability",
             required_roles=_OBS_READ,
         ),
+        domain_tool("grafana_save_dashboard", "Create or update a Grafana dashboard", grafana_save_dashboard, {"dashboard": {"type": "object"}}, plugin="observability", required_roles=("access-grafana-editor", "access-grafana-admin", "am-ops", "am-admin"), is_write=True),
+        domain_tool("grafana_delete_dashboard", "Delete a Grafana dashboard by UID", grafana_delete_dashboard, {"uid": {"type": "string"}}, plugin="observability", required_roles=("access-grafana-admin", "am-ops", "am-admin"), is_write=True),
+        domain_tool("grafana_list_folders", "List Grafana folders", grafana_list_folders, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("grafana_create_annotation", "Create a Grafana annotation", grafana_create_annotation, {"text": {"type": "string"}, "tags": {"type": "array"}}, plugin="observability", required_roles=("access-grafana-editor", "access-grafana-admin", "am-ops", "am-admin"), is_write=True),
+        domain_tool("prometheus_rules", "List Prometheus alerting & recording rules", prometheus_rules, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("prometheus_labels", "List Prometheus metric label names", prometheus_labels, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("prometheus_series", "Find Prometheus time series by label matcher", prometheus_series, {"match": {"type": "string"}}, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("langfuse_get_observation", "Get a single Langfuse observation/span", langfuse_get_observation, {"observation_id": {"type": "string"}}, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("langfuse_list_sessions", "List Langfuse sessions", langfuse_list_sessions, {"limit": {"type": "integer"}, "page": {"type": "integer"}}, plugin="observability", required_roles=_OBS_READ),
+        domain_tool("langfuse_create_prompt", "Create a prompt version in Langfuse", langfuse_create_prompt, {"name": {"type": "string"}, "prompt": {"type": "string"}}, plugin="observability", required_roles=("team-apps", "team-platform", "am-ops", "am-admin"), is_write=True),
+        domain_tool("langfuse_create_score", "Post an evaluation score in Langfuse", langfuse_create_score, {"traceId": {"type": "string"}, "name": {"type": "string"}, "value": {"type": "number"}}, plugin="observability", required_roles=("team-apps", "team-platform", "am-ops", "am-admin"), is_write=True),
+        domain_tool("langfuse_list_datasets", "List Langfuse evaluation datasets", langfuse_list_datasets, {"limit": {"type": "integer"}, "page": {"type": "integer"}}, plugin="observability", required_roles=_OBS_READ),
     ]

@@ -1,0 +1,11 @@
+id: data
+description: "Google Workspace (Gmail, Drive, Docs, Sheets) and Gemini media"
+connect_roles: ["team-data", "access-corp-docs", "am-ops", "am-admin"]
+tool_prefixes: ["google_", "gws_", "gemini_"]
+host_slugs: ["google-workspace", "gmail", "google-drive", "google-oauth", "gemini-media"]
+upstreams: []
+tools:
+  - { name: google_workspace_status, description: "Check Google Workspace MCP bridge status", mode: read, roles: ["team-data", "access-corp-docs", "am-ops", "am-admin"] }
+  - { name: google_workspace_list_tools, description: "List Google Workspace tools", mode: read, roles: ["team-data", "access-corp-docs", "am-ops", "am-admin"] }
+  - { name: google_workspace_call_tool, description: "Call a Google Workspace tool", mode: write, roles: ["team-data", "am-ops", "am-admin"] }
+  - { name: gemini_media_generate, description: "Generate image/media via Gemini Media API", mode: write, roles: ["team-data", "marketing", "am-ops", "am-admin"] }

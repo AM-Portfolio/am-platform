@@ -15,7 +15,7 @@ from am_mcp_hub.services.catalog import EnabledIntegration
 from am_mcp_hub.services.plugin_registry import list_plugins
 from am_mcp_hub.services.role_catalog import ROLE_AM_ADMIN, canonicalize_roles
 
-_STAFF_READ = ("am-user", "am-viewer", "team-platform", "team-apps", "am-ops", "am-admin")
+_STAFF_READ = ("am-viewer", "team-platform", "team-apps", "am-ops", "am-admin")
 _DEV_WRITE = ("team-apps", "am-ops", "am-admin")
 _OPS = ("am-ops", "team-platform", "am-admin")
 _QA = ("access-qa-portal", "am-ops", "am-admin")
@@ -61,6 +61,7 @@ def _tool(
     visibility: str = "internal",
     required_roles: tuple[str, ...] = (ROLE_AM_ADMIN,),
     required_scope: str = "mcp:tools",
+    is_write: bool = False,
     plugin: str = "platform",
 ) -> dict[str, Any]:
     return {
@@ -74,7 +75,8 @@ def _tool(
         "handler": handler,
         "visibility": visibility,
         "required_roles": required_roles,
-        "required_scope": required_scope,
+        "required_scope": "mcp:write" if is_write and required_scope == "mcp:tools" else required_scope,
+        "is_write": is_write,
         "plugin": plugin,
     }
 
@@ -350,6 +352,7 @@ async def build_tools(
                 task_claim,
                 {"task_id": {"type": "string"}, "phase": {"type": "string"}},
                 required_roles=_DEV_WRITE,
+                is_write=True,
                 plugin="platform",
             ),
             _tool(
@@ -365,6 +368,7 @@ async def build_tools(
                     "ok": {"type": "boolean"},
                 },
                 required_roles=_DEV_WRITE,
+                is_write=True,
                 plugin="platform",
             ),
             _tool(
@@ -378,6 +382,7 @@ async def build_tools(
                     "rationale": {"type": "string"},
                 },
                 required_roles=_DEV_WRITE,
+                is_write=True,
                 plugin="platform",
             ),
             _tool(
@@ -391,6 +396,7 @@ async def build_tools(
                     "summary": {"type": "string"},
                 },
                 required_roles=_DEV_WRITE,
+                is_write=True,
                 plugin="platform",
             ),
             _tool(
@@ -403,6 +409,7 @@ async def build_tools(
                     "summary": {"type": "string"},
                 },
                 required_roles=_DEV_WRITE,
+                is_write=True,
                 plugin="platform",
             ),
         ]
@@ -411,44 +418,9 @@ async def build_tools(
     for integ in enabled:
         slug = integ.slug
         if integ.adapter_type == "github":
+            from am_mcp_hub.adapters.github_tools import build_github_tools
 
-            async def github_whoami(
-                args: dict[str, Any], _slug=slug, _path=integ.vault_path
-            ) -> dict[str, Any]:
-                token = (args.get("token") or "").strip()
-                if not token:
-                    token = local_creds.resolve_env_secret(
-                        "GITHUB_TOKEN",
-                        "GITHUB_PERSONAL_ACCESS_TOKEN",
-                    )
-                if not token:
-                    return {
-                        "ok": False,
-                        "error": "No GitHub token: set GITHUB_TOKEN in ~/.asrax/credentials.env, pass token in args, or set org vault_path",
-                        "vault_path": _path,
-                        "integration": _slug,
-                    }
-                async with httpx.AsyncClient(timeout=20.0) as client:
-                    resp = await client.get(
-                        "https://api.github.com/user",
-                        headers={
-                            "Authorization": f"Bearer {token}",
-                            "Accept": "application/vnd.github+json",
-                            "User-Agent": "am-mcp-hub",
-                        },
-                    )
-                    return {"ok": resp.status_code < 300, "status": resp.status_code, "body": resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text}
-
-            tools.append(
-                _tool(
-                    "github_whoami",
-                    "GitHub /user (uses local GITHUB_TOKEN when token arg omitted)",
-                    github_whoami,
-                    {"token": {"type": "string"}},
-                    required_roles=_DEV_WRITE,
-                    plugin="developer",
-                )
-            )
+            tools.extend(build_github_tools())
 
         elif integ.adapter_type == "vault":
 

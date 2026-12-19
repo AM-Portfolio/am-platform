@@ -1,0 +1,17 @@
+id: market-data
+description: "Upstox market data & holdings (internal only; denied for am-user)"
+connect_roles: ["team-apps", "am-ops", "am-admin"]
+tool_prefixes: ["upstox_"]
+host_slugs: ["upstox"]
+upstreams: []
+tools:
+  - name: upstox_profile
+    description: "Get Upstox account profile"
+    mode: read
+    roles: ["team-apps", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: UPSTOX_API_URL, path: "/v2/user/profile", default_base_url: "https://api.upstox.com", token_env: UPSTOX_ACCESS_TOKEN }
+  - name: upstox_holdings
+    description: "Get Upstox portfolio holdings"
+    mode: read
+    roles: ["team-apps", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: UPSTOX_API_URL, path: "/v2/portfolio/long-term-holdings", default_base_url: "https://api.upstox.com", token_env: UPSTOX_ACCESS_TOKEN }

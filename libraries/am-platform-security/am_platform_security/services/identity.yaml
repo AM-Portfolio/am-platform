@@ -1,0 +1,22 @@
+id: identity
+description: "Keycloak user & role management and OpenFGA RBAC tuples (writes restricted to am-admin only)"
+connect_roles: ["am-admin", "am-ops"]
+tool_prefixes: ["keycloak_", "openfga_"]
+host_slugs: ["keycloak", "keycloak-kind-nonprod", "openfga"]
+upstreams: []
+tools:
+  - { name: keycloak_list_users, description: "List Keycloak realm users", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: keycloak_get_user, description: "Get a Keycloak user profile and roles", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: keycloak_list_roles, description: "List realm roles in Keycloak", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: keycloak_get_user_roles, description: "List realm roles assigned to a Keycloak user", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: keycloak_list_clients, description: "List OAuth/OIDC clients in a Keycloak realm", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: keycloak_get_client_roles, description: "List roles defined on a Keycloak client", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: keycloak_list_groups, description: "List groups in a Keycloak realm", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: keycloak_create_user, description: "Create a Keycloak user", mode: create, roles: ["am-admin"] }
+  - { name: keycloak_assign_roles, description: "Assign Keycloak realm roles to a user", mode: write, roles: ["am-admin"] }
+  - { name: keycloak_remove_roles, description: "Remove Keycloak realm roles from a user", mode: write, roles: ["am-admin"] }
+  - { name: keycloak_reset_password, description: "Reset a Keycloak user's password", mode: write, roles: ["am-admin"] }
+  - { name: openfga_list_tuples, description: "List OpenFGA authorization tuples", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: openfga_check, description: "Check whether roles are allowed read/write access", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: openfga_write_tuple, description: "Grant an OpenFGA tuple", mode: write, roles: ["am-admin"] }
+  - { name: openfga_delete_tuple, description: "Revoke an OpenFGA tuple", mode: write, roles: ["am-admin"] }

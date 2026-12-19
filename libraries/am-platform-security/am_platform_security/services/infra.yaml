@@ -1,0 +1,54 @@
+id: infra
+description: "Cluster & infrastructure ops: SupOps, ArgoCD, Kafka, MinIO, Cloudflare, GCP"
+connect_roles: ["am-ops", "team-platform", "access-kafka-ui", "access-minio-read", "access-minio-write", "am-admin"]
+tool_prefixes: ["argocd_", "kafka_", "minio_", "cloudflare_", "gcloud_", "supops_"]
+host_slugs: ["argocd", "argocd-prod", "kafka", "minio", "cloudflare", "google-cloud", "supops"]
+upstreams:
+  - slug: supops
+    url_env: SUPOPS_MCP_URL
+    default_url: "https://sup.asrax.in/api/mcp"
+    prefix: supops
+    visibility: internal
+    required_roles: ["team-platform", "am-ops", "am-admin"]
+    auth_mode: bearer_env
+    auth_env: SUPOPS_MCP_TOKEN
+tools:
+  # ArgoCD
+  - { name: argocd_version, description: "Get ArgoCD server version", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: argocd_list_apps, description: "List ArgoCD Applications and sync/health status", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: argocd_get_app, description: "Get detailed ArgoCD Application manifest & status", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: argocd_sync_app, description: "Trigger ArgoCD Application sync", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: argocd_rollback_app, description: "Rollback an ArgoCD Application revision", mode: write, roles: ["am-ops", "am-admin"] }
+
+  # Kafka / Kafka UI
+  - { name: kafka_ping, description: "Check Kafka broker connectivity", mode: read, roles: ["access-kafka-ui", "team-platform", "am-ops", "am-admin"] }
+  - { name: kafka_list_topics, description: "List Kafka topics via Kafka UI", mode: read, roles: ["access-kafka-ui", "team-platform", "am-ops", "am-admin"] }
+  - { name: kafka_describe_topic, description: "Describe Kafka topic partitions and config", mode: read, roles: ["access-kafka-ui", "team-platform", "am-ops", "am-admin"] }
+  - { name: kafka_create_topic, description: "Create a Kafka topic via Kafka UI", mode: create, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: kafka_delete_topic, description: "Delete a Kafka topic via Kafka UI", mode: write, roles: ["am-ops", "am-admin"] }
+  - { name: kafka_list_consumer_groups, description: "List Kafka consumer groups and lag", mode: read, roles: ["access-kafka-ui", "team-platform", "am-ops", "am-admin"] }
+  - { name: kafka_get_consumer_group, description: "Get detailed consumer group offsets and lag", mode: read, roles: ["access-kafka-ui", "team-platform", "am-ops", "am-admin"] }
+  - { name: kafka_list_brokers, description: "List Kafka cluster brokers and metrics", mode: read, roles: ["access-kafka-ui", "team-platform", "am-ops", "am-admin"] }
+
+  # MinIO
+  - { name: minio_health, description: "Check MinIO object storage health", mode: read, roles: ["access-minio-read", "access-minio-write", "team-platform", "am-ops", "am-admin"] }
+  - { name: minio_list_buckets, description: "List MinIO buckets", mode: read, roles: ["access-minio-read", "access-minio-write", "team-platform", "am-ops", "am-admin"] }
+  - { name: minio_list_objects, description: "List objects in a MinIO bucket", mode: read, roles: ["access-minio-read", "access-minio-write", "team-platform", "am-ops", "am-admin"] }
+  - { name: minio_put_object, description: "Upload an object to MinIO", mode: write, roles: ["access-minio-write", "team-platform", "am-ops", "am-admin"] }
+  - { name: minio_delete_object, description: "Delete an object from MinIO", mode: write, roles: ["access-minio-write", "am-ops", "am-admin"] }
+
+  # Cloudflare & GCP
+  - name: cloudflare_list_zones
+    description: "List Cloudflare DNS zones"
+    mode: read
+    roles: ["team-platform", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: CLOUDFLARE_API_URL, path: "/client/v4/zones", default_base_url: "https://api.cloudflare.com", token_env: CLOUDFLARE_API_TOKEN }
+  - { name: cloudflare_list_dns, description: "List DNS records for a Cloudflare zone", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: cloudflare_upsert_dns, description: "Create or update a Cloudflare DNS record", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: cloudflare_delete_dns, description: "Delete a Cloudflare DNS record", mode: write, roles: ["am-ops", "am-admin"] }
+  - { name: cloudflare_list_tunnels, description: "List Cloudflare Zero Trust tunnels", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - name: gcloud_list_projects
+    description: "List accessible Google Cloud projects"
+    mode: read
+    roles: ["team-platform", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: GCP_RESOURCE_MANAGER_URL, path: "/v3/projects", default_base_url: "https://cloudresourcemanager.googleapis.com", token_env: GCP_ACCESS_TOKEN }

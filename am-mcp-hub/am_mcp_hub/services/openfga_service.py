@@ -196,6 +196,8 @@ async def mutate_openfga_tuple(
     relation: str,
     obj: str,
 ) -> dict[str, Any]:
+    if action not in ("write", "delete"):
+        return {"ok": False, "error": f"Invalid action {action!r}; must be 'write' or 'delete'"}
     api_url, store_id, headers = _openfga_conn()
     if not api_url or not store_id:
         return {"ok": False, "error": "OPENFGA_API_URL or OPENFGA_STORE_ID not configured"}
@@ -288,9 +290,25 @@ def _fallback_service_accounts() -> dict[str, Any]:
 
 
 def load_rbac_catalogs() -> dict[str, Any]:
+    import logging
+
     roles = load_policy() if load_policy is not None else _fallback_roles_from_catalog()
     service_accounts = _load_yaml_section("service-accounts.yaml", "service_accounts") or _fallback_service_accounts()
-    plugins = _load_yaml_section("tools-catalog.yaml", "plugins") or _fallback_plugins_from_registry()
+    plugins: dict[str, Any] = {}
+    try:
+        from am_platform_security.service_schema import load_all_services
+
+        for sid, spec in load_all_services().items():
+            plugins[sid] = {
+                "description": spec.description,
+                "upstreams": [u.slug for u in spec.upstreams],
+                "tool_prefixes": list(spec.tool_prefixes),
+                "read_tools": [t.name for t in spec.tools if t.mode == "read"],
+                "write_tools": [t.name for t in spec.tools if t.mode in ("create", "write")],
+            }
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Falling back from services/*.yaml: %s", exc)
+        plugins = _load_yaml_section("tools-catalog.yaml", "plugins") or _fallback_plugins_from_registry()
     return {
         "roles": roles,
         "service_accounts": service_accounts,

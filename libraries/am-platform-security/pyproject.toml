@@ -22,6 +22,7 @@ include = [
     "am_platform_security/rbac-policy.yaml",
     "am_platform_security/service-accounts.yaml",
     "am_platform_security/tools-catalog.yaml",
+    "am_platform_security/services/*.yaml",
 ]
 
 [build-system]

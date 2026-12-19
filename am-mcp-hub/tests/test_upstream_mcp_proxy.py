@@ -16,7 +16,9 @@ def test_infer_required_scope():
     assert infer_required_scope("list_channels") == "mcp:read"
     assert infer_required_scope("get_run_status") == "mcp:read"
     assert infer_required_scope("create_draft") == "mcp:create"
-    assert infer_required_scope("delete_order") == "mcp:tools"
+    assert infer_required_scope("delete_order") == "mcp:write"
+    assert infer_required_scope("api_am_portfolio_post") == "mcp:write"
+    assert infer_required_scope("custom_tool") == "mcp:tools"
 
 
 @pytest.mark.asyncio

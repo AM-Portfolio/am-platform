@@ -1,0 +1,46 @@
+id: workflows
+description: "Temporal namespaces, workflows, schedules, and n8n automation"
+connect_roles: ["am-ops", "team-platform", "access-qa-portal", "am-admin"]
+tool_prefixes: ["temporal_", "n8n_"]
+host_slugs: ["temporal", "n8n", "n8n-preprod"]
+upstreams: []
+tools:
+  # Temporal Namespaces
+  - { name: temporal_list_namespaces, description: "List all Temporal namespaces", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_describe_namespace, description: "Describe a Temporal namespace configuration and retention", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_create_namespace, description: "Register a new Temporal namespace", mode: create, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_update_namespace, description: "Update a Temporal namespace retention/archival config", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+
+  # Temporal Workflows
+  - { name: temporal_list_workflows, description: "List Temporal workflow executions for a namespace", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_count_workflows, description: "Count Temporal workflow executions matching a query", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_describe_workflow, description: "Describe a Temporal workflow execution by workflow_id", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_get_workflow_history, description: "Get event history of a Temporal workflow execution", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_query_workflow, description: "Send a read-only query to a running Temporal workflow", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_start_workflow, description: "Start a Temporal workflow execution", mode: create, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_signal_workflow, description: "Send a signal to a running Temporal workflow", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_reset_workflow, description: "Reset a Temporal workflow execution to a prior event", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_cancel_workflow, description: "Cancel a running Temporal workflow", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_terminate_workflow, description: "Force-terminate a Temporal workflow", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+
+  # Temporal Schedules & Task Queues
+  - { name: temporal_list_schedules, description: "List Temporal schedules in a namespace", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_describe_schedule, description: "Describe a Temporal schedule by schedule_id", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: temporal_create_schedule, description: "Create a Temporal schedule", mode: create, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_trigger_schedule, description: "Immediately trigger a Temporal schedule", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_pause_schedule, description: "Pause a Temporal schedule", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_unpause_schedule, description: "Unpause a Temporal schedule", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: temporal_delete_schedule, description: "Delete a Temporal schedule", mode: write, roles: ["am-ops", "am-admin"] }
+  - { name: temporal_describe_task_queue, description: "Inspect pollers and backlog for a Temporal task queue", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+
+  # n8n
+  - name: n8n_list_workflows
+    description: "List n8n workflows for the active environment"
+    mode: read
+    roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: N8N_URL, path: "/api/v1/workflows", token_env: N8N_API_KEY, auth_scheme: x-n8n-api-key }
+  - { name: n8n_get_workflow, description: "Get an n8n workflow definition by id", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: n8n_list_executions, description: "List recent n8n workflow executions", mode: read, roles: ["team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: n8n_activate_workflow, description: "Activate an n8n workflow", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: n8n_deactivate_workflow, description: "Deactivate an n8n workflow", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: n8n_trigger_webhook, description: "Trigger an n8n workflow webhook", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
