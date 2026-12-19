@@ -39,7 +39,7 @@ async def _vault(
     extra_headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     norm = subpath.lstrip("/").removeprefix("v1/").lower()
-    if any(norm.startswith(p) for p in _BLOCKED_VAULT_PREFIXES):
+    if any(norm == p or norm.startswith(f"{p}/") for p in _BLOCKED_VAULT_PREFIXES):
         return {"ok": False, "error": "Access to sensitive Vault system/token path is blocked"}
     return await rest_json(
         method,
