@@ -22,6 +22,113 @@ def build_workflows_and_dev_tools() -> list[dict[str, Any]]:
             params={"query": args.get("query", "")},
         )
 
+    async def temporal_describe_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        params = {"execution.runId": args["run_id"]} if args.get("run_id") else None
+        return await rest_json("GET", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/workflows/{wid}", params=params)
+
+    async def temporal_get_workflow_history(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        params = {"execution.runId": args["run_id"]} if args.get("run_id") else None
+        return await rest_json("GET", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/workflows/{wid}/history", params=params)
+
+    async def temporal_query_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        qtype = str(args.get("query_type") or "").strip()
+        if not (wid and qtype):
+            return {"ok": False, "error": "workflow_id and query_type are required"}
+        return await rest_json(
+            "POST",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}/workflows/{wid}/query/{qtype}",
+            json_body={"queryArgs": args.get("args") or {}},
+        )
+
+    async def temporal_list_schedules(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        return await rest_json(
+            "GET",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}/schedules",
+            params={"maximumPageSize": args.get("page_size", 50)},
+        )
+
+    async def temporal_describe_schedule(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        sid = str(args.get("schedule_id") or "").strip()
+        if not sid:
+            return {"ok": False, "error": "schedule_id is required"}
+        return await rest_json("GET", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/schedules/{sid}")
+
+    async def temporal_start_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        wtype = str(args.get("workflow_type") or "").strip()
+        tq = str(args.get("task_queue") or "").strip()
+        if not (wid and wtype and tq):
+            return {"ok": False, "error": "workflow_id, workflow_type, and task_queue are required"}
+        return await rest_json(
+            "POST",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}/workflows/{wid}",
+            json_body={
+                "workflowType": {"name": wtype},
+                "taskQueue": {"name": tq},
+                "input": args.get("input") or {},
+            },
+        )
+
+    async def temporal_signal_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        sig = str(args.get("signal_name") or "").strip()
+        if not (wid and sig):
+            return {"ok": False, "error": "workflow_id and signal_name are required"}
+        return await rest_json(
+            "POST",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}/workflows/{wid}/signal/{sig}",
+            json_body={"input": args.get("input") or {}},
+        )
+
+    async def temporal_cancel_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        return await rest_json("POST", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/workflows/{wid}/cancel")
+
+    async def temporal_terminate_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        return await rest_json(
+            "POST",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}/workflows/{wid}/terminate",
+            json_body={"reason": str(args.get("reason") or "terminated via am-mcp-hub")},
+        )
+
+    async def temporal_trigger_schedule(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        sid = str(args.get("schedule_id") or "").strip()
+        if not sid:
+            return {"ok": False, "error": "schedule_id is required"}
+        return await rest_json(
+            "POST",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}/schedules/{sid}/trigger",
+            json_body={"overlapPolicy": args.get("overlap_policy", "ALLOW_ALL")},
+        )
+
     async def n8n_list_workflows(_: dict[str, Any]) -> dict[str, Any]:
         return await rest_json(
             "GET",
@@ -105,6 +212,91 @@ def build_workflows_and_dev_tools() -> list[dict[str, Any]]:
             {"namespace": {"type": "string"}, "query": {"type": "string"}},
             plugin="workflows",
             required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "temporal_describe_workflow",
+            "Describe a Temporal workflow execution by workflow_id",
+            temporal_describe_workflow,
+            {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}, "run_id": {"type": "string"}},
+            plugin="workflows",
+            required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "temporal_get_workflow_history",
+            "Get event history of a Temporal workflow execution",
+            temporal_get_workflow_history,
+            {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}, "run_id": {"type": "string"}},
+            plugin="workflows",
+            required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "temporal_query_workflow",
+            "Send a read-only query to a running Temporal workflow",
+            temporal_query_workflow,
+            {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}, "query_type": {"type": "string"}, "args": {"type": "object"}},
+            plugin="workflows",
+            required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "temporal_list_schedules",
+            "List Temporal schedules in a namespace",
+            temporal_list_schedules,
+            {"namespace": {"type": "string"}, "page_size": {"type": "integer"}},
+            plugin="workflows",
+            required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "temporal_describe_schedule",
+            "Describe a Temporal schedule by schedule_id",
+            temporal_describe_schedule,
+            {"namespace": {"type": "string"}, "schedule_id": {"type": "string"}},
+            plugin="workflows",
+            required_roles=_WF_READ,
+        ),
+        domain_tool(
+            "temporal_start_workflow",
+            "Start a Temporal workflow execution",
+            temporal_start_workflow,
+            {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}, "workflow_type": {"type": "string"}, "task_queue": {"type": "string"}, "input": {"type": "object"}},
+            plugin="workflows",
+            required_roles=_WF_WRITE,
+            is_write=True,
+        ),
+        domain_tool(
+            "temporal_signal_workflow",
+            "Send a signal to a running Temporal workflow",
+            temporal_signal_workflow,
+            {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}, "signal_name": {"type": "string"}, "input": {"type": "object"}},
+            plugin="workflows",
+            required_roles=_WF_WRITE,
+            is_write=True,
+        ),
+        domain_tool(
+            "temporal_cancel_workflow",
+            "Cancel a running Temporal workflow",
+            temporal_cancel_workflow,
+            {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}},
+            plugin="workflows",
+            required_roles=_WF_WRITE,
+            is_write=True,
+        ),
+        domain_tool(
+            "temporal_terminate_workflow",
+            "Force-terminate a Temporal workflow",
+            temporal_terminate_workflow,
+            {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}, "reason": {"type": "string"}},
+            plugin="workflows",
+            required_roles=_WF_WRITE,
+            is_write=True,
+        ),
+        domain_tool(
+            "temporal_trigger_schedule",
+            "Immediately trigger a Temporal schedule",
+            temporal_trigger_schedule,
+            {"namespace": {"type": "string"}, "schedule_id": {"type": "string"}},
+            plugin="workflows",
+            required_roles=_WF_WRITE,
+            is_write=True,
         ),
         domain_tool(
             "n8n_list_workflows",

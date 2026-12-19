@@ -93,13 +93,28 @@ plugins:
       - zoho_cliq_post_message
 
   observability:
-    description: "Grafana, Prometheus, Langfuse, and Tempo distributed tracing"
+    description: "Grafana, Loki logs, Prometheus metrics, Langfuse LLM traces, and Tempo distributed tracing"
     upstreams: []
     tool_prefixes: ["grafana_", "prometheus_", "langfuse_", "tempo_"]
     read_tools:
       - grafana_health
+      - grafana_list_dashboards
+      - grafana_get_dashboard
+      - grafana_list_datasources
+      - grafana_list_alerts
+      - grafana_query_logs
+      - grafana_query_metrics
       - prometheus_health
+      - prometheus_query
+      - prometheus_query_range
+      - prometheus_alerts
+      - prometheus_targets
       - langfuse_health
+      - langfuse_list_traces
+      - langfuse_get_trace
+      - langfuse_list_observations
+      - langfuse_list_prompts
+      - langfuse_list_scores
       - tempo_search_traces
       - tempo_get_trace
     write_tools: []
@@ -127,13 +142,23 @@ plugins:
       - gemini_media_generate
 
   workflows:
-    description: "Temporal workflows and n8n automation"
+    description: "Temporal workflows & schedules and n8n automation"
     upstreams: []
     tool_prefixes: ["temporal_", "n8n_"]
     read_tools:
       - temporal_list_workflows
+      - temporal_describe_workflow
+      - temporal_get_workflow_history
+      - temporal_query_workflow
+      - temporal_list_schedules
+      - temporal_describe_schedule
       - n8n_list_workflows
     write_tools:
+      - temporal_start_workflow
+      - temporal_signal_workflow
+      - temporal_cancel_workflow
+      - temporal_terminate_workflow
+      - temporal_trigger_schedule
       - n8n_trigger_webhook
 
   release:
