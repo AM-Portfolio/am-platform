@@ -10,8 +10,8 @@ from am_mcp_core import (
 
 def test_env_helpers():
     assert hub_server_name("dev") == "am-mcp-hub-dev"
-    assert hub_mcp_url("preprod") == "https://am-preprod.asrax.in/hub/mcp"
-    assert hub_mcp_url("prod") == "https://am.asrax.in/hub/mcp"
+    assert hub_mcp_url("preprod") == "https://mcp-preprod.asrax.in/mcp"
+    assert hub_mcp_url("prod") == "https://mcp.asrax.in/mcp"
     assert (
         cluster_service_url("am-fin-agent", "am-agents", 8090, path="/ai/mcp", env="preprod")
         == "http://am-fin-agent-preprod.am-agents-preprod.svc.cluster.local:8090/ai/mcp"

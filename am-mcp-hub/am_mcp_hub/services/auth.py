@@ -200,7 +200,7 @@ async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
             id_base = identity_api_base(settings)
             resp = await client.get(
                 f"{id_base}/users/me",
-                headers={"Authorization": f"Bearer {token}"},
+                headers={"Authorization": f"Bearer {token}", "User-Agent": "am-mcp-hub/0.1"},
             )
             if resp.status_code == 404:
                 resp = await client.get(

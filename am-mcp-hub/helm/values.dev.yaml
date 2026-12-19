@@ -31,6 +31,7 @@ ingress:
 
 env:
   APP_ENV: dev
+  HUB_ENV: dev
   LOG_LEVEL: DEBUG
   HUB_DEV_BYPASS_AUTH: "0"
   DATABASE_URL: "sqlite+aiosqlite:////tmp/mcp_hub.db"

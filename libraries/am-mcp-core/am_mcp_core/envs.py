@@ -5,9 +5,9 @@ from __future__ import annotations
 ENVS: tuple[str, ...] = ("dev", "preprod", "prod")
 
 DEFAULT_HUB_URLS: dict[str, str] = {
-    "dev": "https://am-dev.asrax.in",
-    "preprod": "https://am-preprod.asrax.in",
-    "prod": "https://am.asrax.in",
+    "dev": "https://mcp-dev.asrax.in",
+    "preprod": "https://mcp-preprod.asrax.in",
+    "prod": "https://mcp.asrax.in",
 }
 
 
@@ -25,12 +25,10 @@ def hub_server_name(env: str) -> str:
 
 
 def hub_mcp_url(env: str, *, base_url: str | None = None) -> str:
-    """Return the /hub/mcp endpoint URL for the given environment."""
+    """Return the /mcp endpoint URL for the given environment."""
     norm = normalize_env(env)
     root = (base_url or DEFAULT_HUB_URLS[norm]).strip().rstrip("/")
-    if root.endswith("/hub/mcp") or root.endswith("/mcp"):
-        return root
-    return f"{root}/hub/mcp"
+    return root if root.endswith("/mcp") else f"{root}/mcp"
 
 
 def cluster_service_url(
