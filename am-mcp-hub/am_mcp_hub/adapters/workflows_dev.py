@@ -309,22 +309,22 @@ def build_workflows_and_dev_tools() -> list[dict[str, Any]]:
         wid = str(args.get("workflow_id") or "").strip()
         if not wid:
             return {"ok": False, "error": "workflow_id is required"}
-        return await rest_json("GET", "N8N_API_URL", f"/api/v1/workflows/{wid}", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key")
+        return await rest_json("GET", "N8N_URL", f"/api/v1/workflows/{wid}", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key")
 
     async def n8n_list_executions(args: dict[str, Any]) -> dict[str, Any]:
-        return await rest_json("GET", "N8N_API_URL", "/api/v1/executions", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", params={"workflowId": args.get("workflow_id")} if args.get("workflow_id") else None)
+        return await rest_json("GET", "N8N_URL", "/api/v1/executions", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", params={"workflowId": args.get("workflow_id")} if args.get("workflow_id") else None)
 
     async def n8n_activate_workflow(args: dict[str, Any]) -> dict[str, Any]:
         wid = str(args.get("workflow_id") or "").strip()
         if not wid:
             return {"ok": False, "error": "workflow_id is required"}
-        return await rest_json("POST", "N8N_API_URL", f"/api/v1/workflows/{wid}/activate", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", json_body={})
+        return await rest_json("POST", "N8N_URL", f"/api/v1/workflows/{wid}/activate", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", json_body={})
 
     async def n8n_deactivate_workflow(args: dict[str, Any]) -> dict[str, Any]:
         wid = str(args.get("workflow_id") or "").strip()
         if not wid:
             return {"ok": False, "error": "workflow_id is required"}
-        return await rest_json("POST", "N8N_API_URL", f"/api/v1/workflows/{wid}/deactivate", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", json_body={})
+        return await rest_json("POST", "N8N_URL", f"/api/v1/workflows/{wid}/deactivate", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", json_body={})
 
     return [
         domain_tool("temporal_list_namespaces", "List all Temporal namespaces", temporal_list_namespaces, plugin="workflows", required_roles=_WF_READ),
