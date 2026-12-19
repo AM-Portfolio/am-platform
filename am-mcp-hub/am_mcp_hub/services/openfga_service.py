@@ -237,9 +237,59 @@ def _fallback_roles_from_catalog() -> dict[str, Any]:
     return {name: {} for name in ROLE_CATALOG}
 
 
+def _fallback_service_accounts() -> dict[str, Any]:
+    return {
+        "am-dev-agent-svc": {
+            "description": "AM Dev Agent autonomous service account",
+            "vault_secret": "secret/data/<env>/services/am-dev-agent",
+            "roles": {
+                "dev": ["service", "team-apps", "team-platform"],
+                "preprod": ["service", "team-apps", "team-platform"],
+                "prod": ["service", "team-apps", "team-platform"],
+            },
+        },
+        "jarvis-api-svc": {
+            "description": "ASRAX Jarvis autonomous service account",
+            "vault_secret": "secret/data/<env>/services/jarvis-api",
+            "roles": {
+                "dev": ["service", "jarvis-operator", "team-platform"],
+                "preprod": ["service", "jarvis-approver", "team-platform"],
+                "prod": ["service", "jarvis-prod-approver", "team-platform"],
+            },
+        },
+        "am-qa-agents-svc": {
+            "description": "AM QA Agents autonomous service account",
+            "vault_secret": "secret/data/<env>/services/am-qa-agents",
+            "roles": {
+                "dev": ["service", "access-qa-portal"],
+                "preprod": ["service", "access-qa-portal"],
+                "prod": ["service", "access-qa-portal"],
+            },
+        },
+        "am-mkt-agents-svc": {
+            "description": "AM Marketing Agents autonomous service account",
+            "vault_secret": "secret/data/<env>/services/am-mkt-agents",
+            "roles": {
+                "dev": ["service", "marketing"],
+                "preprod": ["service", "marketing"],
+                "prod": ["service", "marketing"],
+            },
+        },
+        "am-support-agent-svc": {
+            "description": "AM Support Agent autonomous service account",
+            "vault_secret": "secret/data/<env>/services/am-support-agent",
+            "roles": {
+                "dev": ["service", "access-support"],
+                "preprod": ["service", "access-support"],
+                "prod": ["service", "access-support"],
+            },
+        },
+    }
+
+
 def load_rbac_catalogs() -> dict[str, Any]:
     roles = load_policy() if load_policy is not None else _fallback_roles_from_catalog()
-    service_accounts = _load_yaml_section("service-accounts.yaml", "service_accounts")
+    service_accounts = _load_yaml_section("service-accounts.yaml", "service_accounts") or _fallback_service_accounts()
     plugins = _load_yaml_section("tools-catalog.yaml", "plugins") or _fallback_plugins_from_registry()
     return {
         "roles": roles,

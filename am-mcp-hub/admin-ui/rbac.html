@@ -7,8 +7,8 @@
   <link rel="stylesheet" href="/admin/assets/shell.css"/>
   <style>
     .rbac-panel {
-      background: var(--card, #fff);
-      color: var(--text, #0f172a);
+      background: var(--panel);
+      color: var(--text);
       border: 1px solid var(--line);
       border-radius: 12px;
       padding: 1rem;
@@ -18,8 +18,8 @@
       overflow-x: auto;
       border: 1px solid var(--line);
       border-radius: 10px;
-      background: var(--card, #fff);
-      color: var(--text, #0f172a);
+      background: var(--panel);
+      color: var(--text);
     }
     table.rbac-table {
       width: 100%;
@@ -31,30 +31,38 @@
       padding: 0.55rem 0.75rem;
       border-bottom: 1px solid var(--line);
       vertical-align: top;
-      color: var(--text, #0f172a);
+      color: var(--text);
     }
     table.rbac-table th {
-      background: var(--surface, rgba(148, 163, 184, 0.08));
+      background: var(--panel-hover);
       font-weight: 600;
       color: var(--muted);
       font-size: 0.78rem;
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
+    table.rbac-table code, .rbac-panel code {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--line);
+      padding: 0.12rem 0.4rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
     .badge {
       display: inline-block;
-      padding: 0.15rem 0.45rem;
+      padding: 0.15rem 0.5rem;
       border-radius: 999px;
       font-size: 0.75rem;
       font-weight: 600;
       border: 1px solid var(--line);
-      background: rgba(148, 163, 184, 0.12);
-      color: var(--text, #0f172a);
+      background: var(--bg);
+      color: var(--text);
     }
-    .badge.writer { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.4); color: #10b981; }
-    .badge.reader { background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.4); color: #60a5fa; }
-    .badge.ok { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.4); color: #10b981; }
-    .badge.deny { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #f87171; }
+    .badge.writer { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); color: var(--ok); }
+    .badge.reader { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #60a5fa; }
+    .badge.ok { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); color: var(--ok); }
+    .badge.deny { background: rgba(248, 113, 113, 0.16); border-color: rgba(248, 113, 113, 0.45); color: var(--danger); }
     .check-grid {
       display: flex;
       flex-wrap: wrap;
@@ -65,12 +73,6 @@
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
-    }
-    .code-chips code {
-      font-size: 0.76rem;
-      padding: 0.1rem 0.35rem;
-      border-radius: 6px;
-      background: rgba(148, 163, 184, 0.15);
     }
   </style>
 </head>
@@ -94,9 +96,12 @@
       <div class="check-grid" style="margin-bottom:0.65rem">
         <button class="btn primary" id="ssoLoginBtn" type="button">Sign in with Asrax SSO</button>
         <span id="ssoStatus" style="font-size:0.82rem;color:var(--muted)"></span>
+        <button class="btn" id="toggleTokenBtn" type="button">Token override</button>
+        <button class="btn" id="clearTokenBtn" type="button">Sign out</button>
+      </div>
+      <div class="check-grid" id="manualAuthWrap" hidden style="margin-bottom:0.65rem">
         <input type="password" id="authToken" placeholder="Optional Bearer override" style="flex:1;min-width:12rem"/>
         <button class="btn" id="saveTokenBtn" type="button">Apply</button>
-        <button class="btn" id="clearTokenBtn" type="button">Sign out</button>
       </div>
       <div class="check-grid">
         <strong>Live Check:</strong>
@@ -416,10 +421,14 @@
   }
 
   $("ssoLoginBtn").addEventListener("click", redirectToSso);
+  $("toggleTokenBtn").addEventListener("click", () => {
+    $("manualAuthWrap").hidden = !$("manualAuthWrap").hidden;
+  });
   $("saveTokenBtn").addEventListener("click", () => {
     const val = ($("authToken").value || "").trim();
     if (val) sessionStorage.setItem(TOKEN_KEY, val);
     else sessionStorage.removeItem(TOKEN_KEY);
+    $("manualAuthWrap").hidden = true;
     loadAll();
   });
   $("clearTokenBtn").addEventListener("click", () => {
