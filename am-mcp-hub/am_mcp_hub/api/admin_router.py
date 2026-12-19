@@ -116,7 +116,11 @@ async def ui_config():
     """Public UI bootstrap (no secrets beyond the local Inspector proxy token)."""
     settings = get_settings()
     inspector_url = _inspector_url(settings)
+    id_url = (settings.identity_url or "").strip().rstrip("/")
+    auth_ui_url = id_url[:-len("/identity")] if id_url.endswith("/identity") else id_url
     return {
+        "auth_ui_url": auth_ui_url,
+        "identity_url": id_url,
         "inspector_url": inspector_url,
         "google_inspector_url": _google_inspector_url(settings),
         "google_ui_url": "/google/",
@@ -386,6 +390,28 @@ async def catalog_snapshot(ctx: AuthContext = Depends(require_platform_admin)):
     from am_mcp_hub.services.laptop_catalog import catalog_overview
 
     return await asyncio.to_thread(catalog_overview, get_settings())
+
+
+class HandoffRequest(BaseModel):
+    code: str
+
+
+@router.post("/auth/handoff", tags=["ui"], summary="Exchange Asrax SSO handoff code for access token")
+async def exchange_sso_handoff(body: HandoffRequest):
+    import httpx
+    from fastapi import HTTPException
+    from am_mcp_hub.core.config import identity_api_base
+
+    id_base = identity_api_base(get_settings())
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(
+            f"{id_base}/auth/handoff/exchange",
+            json={"code": body.code},
+            headers={"User-Agent": "am-mcp-hub/0.1"},
+        )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=resp.status_code, detail=resp.text[:300])
+    return resp.json()
 
 
 class OpenFGACheckRequest(BaseModel):
