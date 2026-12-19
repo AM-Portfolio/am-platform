@@ -34,13 +34,22 @@ class UpstreamServerConfig:
     plugin: str = "platform"
 
 
+def _env_host(active_env: str) -> str:
+    return "am.asrax.in" if active_env == "prod" else f"am-{active_env}.asrax.in"
+
+
+def _sub_host(prefix: str, active_env: str) -> str:
+    return f"{prefix}.asrax.in" if active_env == "prod" else f"{prefix}-{active_env}.asrax.in"
+
+
 def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfig, ...]:
-    """Build env-scoped in-cluster upstream MCP server configs."""
+    """Build env-scoped upstream MCP server configs (HTTPS defaults, overridable via Vault)."""
     active_env = normalize_env(env or os.getenv("HUB_ENV") or os.getenv("APP_ENV") or "dev")
+    am_host = _env_host(active_env)
     return (
         UpstreamServerConfig(
             slug="mkt-agent",
-            url=cluster_service_url("am-mkt-agents", "am-agents", 8160, path="/mcp", env=active_env),
+            url=os.getenv("MKT_AGENT_MCP_URL", f"https://{_sub_host('mkt-agent', active_env)}/mkt/mcp"),
             prefix="mkt",
             visibility="subscriber",
             required_roles=("marketing", "am-ops", "am-admin"),
@@ -48,7 +57,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="asrax-studio",
-            url=cluster_service_url("asrax-studio", "am-apps", 8765, path="/mcp", env=active_env),
+            url=os.getenv("STUDIO_MCP_URL", f"https://{_sub_host('studio', active_env)}/mcp"),
             prefix="studio",
             visibility="subscriber",
             required_roles=("marketing", "access-asrax-studio", "am-ops", "am-admin"),
@@ -56,7 +65,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-dev-agent",
-            url=cluster_service_url("am-dev-agent", "am-apps", 8095, path="/mcp", env=active_env),
+            url=os.getenv("DEV_AGENT_MCP_URL", f"https://{am_host}/api/v1/dev-agent/mcp"),
             prefix="dev_agent",
             visibility="internal",
             required_roles=("team-apps", "team-platform", "am-ops", "am-admin"),
@@ -64,7 +73,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-qa-agent",
-            url=cluster_service_url("am-qa-agents", "am-agents", 8150, path="/mcp", env=active_env),
+            url=os.getenv("QA_AGENT_MCP_URL", f"https://{_sub_host('qa', active_env)}/qa/mcp"),
             prefix="qa",
             visibility="internal",
             required_roles=("access-qa-portal", "team-apps", "am-ops", "am-admin"),
@@ -72,7 +81,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-mcp-server",
-            url=cluster_service_url("am-mcp-server", "am-agents", 8080, path="/sse", env=active_env),
+            url=os.getenv("AM_MCP_SERVER_URL", f"https://{am_host}/mcp"),
             prefix="core",
             visibility="internal",
             required_roles=("am-ops", "team-apps", "team-platform", "am-admin"),
@@ -80,7 +89,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="postiz",
-            url=f"http://postiz.am-apps-{active_env}.svc.cluster.local:5000/mcp",
+            url=os.getenv("POSTIZ_MCP_URL", f"https://{_sub_host('postiz', active_env)}/mcp"),
             prefix="postiz",
             visibility="subscriber",
             required_roles=("marketing", "am-ops", "am-admin"),
@@ -90,7 +99,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-fin-agent",
-            url=cluster_service_url("am-fin-agent", "am-agents", 8101, path="/ai/mcp", env=active_env),
+            url=os.getenv("FIN_AGENT_MCP_URL", f"https://{am_host}/ai/mcp"),
             prefix="fin",
             visibility="subscriber",
             required_roles=("am-user", "team-apps", "am-ops", "am-admin"),
@@ -98,7 +107,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-support-agent",
-            url=f"http://am-support-agent.am-agents-{active_env}.svc.cluster.local:8080/mcp",
+            url=os.getenv("SUPPORT_AGENT_MCP_URL", f"https://{_sub_host('support', active_env)}/mcp"),
             prefix="support",
             visibility="internal",
             required_roles=("access-support", "am-ops", "am-admin"),
@@ -106,7 +115,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-tool-agent",
-            url=cluster_service_url("am-tool-agent", "am-agents", 8080, path="/mcp", env=active_env),
+            url=os.getenv("TOOL_AGENT_MCP_URL", f"https://{am_host}/tools/mcp"),
             prefix="tools",
             visibility="internal",
             required_roles=("team-apps", "am-ops", "am-admin"),
@@ -114,7 +123,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="jarvis-api",
-            url=f"http://jarvis-api.am-apps-{active_env}.svc.cluster.local:8080/mcp",
+            url=os.getenv("JARVIS_MCP_URL", f"https://{_sub_host('jarvis', active_env)}/mcp"),
             prefix="jarvis",
             visibility="internal",
             required_roles=(
@@ -137,14 +146,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="supops",
-            url=os.getenv(
-                "SUPOPS_MCP_URL",
-                {
-                    "dev": "https://sup.asrax.in/api/mcp",
-                    "preprod": "https://sup.asrax.in/api/mcp",
-                    "prod": "https://sup.asrax.in/api/mcp",
-                }.get(active_env, "https://sup.asrax.in/api/mcp"),
-            ),
+            url=os.getenv("SUPOPS_MCP_URL", "https://sup.asrax.in/api/mcp"),
             prefix="supops",
             visibility="internal",
             required_roles=("team-platform", "am-ops", "am-admin"),
