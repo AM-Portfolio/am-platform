@@ -482,7 +482,7 @@ async def build_tools(
 
             async def qa_health(_: dict[str, Any]) -> dict[str, Any]:
                 base = settings.qa_agent_base_url.rstrip("/")
-                async with httpx.AsyncClient(timeout=15.0) as client:
+                async with httpx.AsyncClient(timeout=30.0) as client:
                     resp = await client.get(f"{base}/health")
                     return {"ok": resp.status_code < 500, "status": resp.status_code, "url": f"{base}/health", "body": resp.text[:2000]}
 

@@ -6,12 +6,41 @@ import os
 from typing import Any
 from urllib.parse import quote
 
+import httpx
+
 from am_mcp_hub.adapters._http_bridge import domain_tool, rest_json
 from am_mcp_hub.core.config import get_settings
 
 
 def _q(val: Any) -> str:
     return quote(str(val or "").strip(), safe="")
+
+
+async def _keycloak_admin_token(base_url: str) -> str:
+    """Return static KEYCLOAK_ADMIN_TOKEN or mint one using admin credentials."""
+    tok = (os.getenv("KEYCLOAK_ADMIN_TOKEN") or "").strip()
+    if tok:
+        return tok
+    user = (os.getenv("KEYCLOAK_ADMIN_USER") or "").strip()
+    pwd = (os.getenv("KEYCLOAK_ADMIN_PASSWORD") or "").strip()
+    if not (base_url and user and pwd):
+        return ""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{base_url.rstrip('/')}/realms/master/protocol/openid-connect/token",
+                data={
+                    "client_id": "admin-cli",
+                    "grant_type": "password",
+                    "username": user,
+                    "password": pwd,
+                },
+            )
+            if resp.is_success:
+                return str(resp.json().get("access_token") or "").strip()
+    except Exception:
+        return ""
+    return ""
 
 
 async def _keycloak(
@@ -22,6 +51,17 @@ async def _keycloak(
     params: dict[str, Any] | None = None,
     json_body: Any = None,
 ) -> dict[str, Any]:
+    base_url = (os.getenv("KEYCLOAK_ADMIN_URL") or "").strip().rstrip("/")
+    tok = await _keycloak_admin_token(base_url)
+    if tok:
+        return await rest_json(
+            method,
+            "KEYCLOAK_ADMIN_URL",
+            f"/admin/realms/{_q(realm or 'asrax')}{subpath}",
+            extra_headers={"Authorization": f"Bearer {tok}"},
+            params=params,
+            json_body=json_body,
+        )
     return await rest_json(
         method,
         "KEYCLOAK_ADMIN_URL",

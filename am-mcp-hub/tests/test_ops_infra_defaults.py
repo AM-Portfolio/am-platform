@@ -51,5 +51,7 @@ def test_helm_vault_mappings_include_required_urls_and_tokens() -> None:
         "GOOGLE_WORKSPACE_MCP_URL",
         "GROWTHBOOK_API_URL",
         "NOVU_API_URL",
+        "KEYCLOAK_ADMIN_USER",
+        "KEYCLOAK_ADMIN_PASSWORD",
     }
     assert expected.issubset(mappings.keys())

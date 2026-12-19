@@ -49,5 +49,5 @@ env:
   MINIO_URL: "https://minio.asrax.in"
   BYTEBASE_URL: "https://bytebase.asrax.in"
   LITELLM_URL: "https://litellm.asrax.in"
-  GROWTHBOOK_API_URL: "https://api.growthbook.asrax.in"
-  KEYCLOAK_ADMIN_URL: "https://auth.asrax.in/auth"
+  GROWTHBOOK_API_URL: "https://growthbook.asrax.in/gbapi"
+  KEYCLOAK_ADMIN_URL: "https://auth.asrax.in"
