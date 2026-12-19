@@ -87,6 +87,12 @@
 
   <div class="hub-page-body">
     <div class="rbac-panel">
+      <div class="check-grid" style="margin-bottom:0.65rem">
+        <strong>Auth Token:</strong>
+        <input type="password" id="authToken" placeholder="Paste Bearer token (or use ?token=...)" style="flex:1;min-width:16rem"/>
+        <button class="btn" id="saveTokenBtn" type="button">Apply &amp; Reload</button>
+        <button class="btn" id="clearTokenBtn" type="button">Clear</button>
+      </div>
       <div class="check-grid">
         <strong>Live Check:</strong>
         <select id="chkRole"></select>
@@ -187,6 +193,28 @@
   let activeTab = "tuples";
 
   const $ = (id) => document.getElementById(id);
+  const TOKEN_KEY = "am_mcp_hub_bearer";
+
+  function getAuthHeaders(extra) {
+    const h = Object.assign({}, extra || {});
+    const raw = (sessionStorage.getItem(TOKEN_KEY) || "").trim();
+    if (raw) {
+      h["Authorization"] = raw.toLowerCase().startsWith("bearer ") ? raw : "Bearer " + raw;
+    }
+    return h;
+  }
+
+  (function initTokenFromUrl() {
+    const p = new URLSearchParams(location.search || "");
+    const t = (p.get("token") || "").trim();
+    if (t) {
+      sessionStorage.setItem(TOKEN_KEY, t);
+      p.delete("token");
+      const clean = location.pathname + (p.toString() ? "?" + p.toString() : "") + location.hash;
+      history.replaceState(null, "", clean);
+    }
+    if ($("authToken")) $("authToken").value = sessionStorage.getItem(TOKEN_KEY) || "";
+  })();
 
   function esc(s) {
     return String(s == null ? "" : s)
@@ -262,9 +290,13 @@
 
   async function loadAll() {
     $("fgaStatusPill").textContent = "OpenFGA: loading…";
-    const resp = await fetch("/api/v1/openfga/overview", { credentials: "same-origin" });
+    const resp = await fetch("/api/v1/openfga/overview", {
+      credentials: "same-origin",
+      headers: getAuthHeaders(),
+    });
     if (!resp.ok) {
       $("fgaStatusPill").textContent = "OpenFGA: auth required (" + resp.status + ")";
+      $("tuplesBody").innerHTML = '<tr><td colspan="3">Enter an <code>am-admin</code> Bearer token above and click <strong>Apply &amp; Reload</strong>.</td></tr>';
       return;
     }
     state = await resp.json();
@@ -301,7 +333,7 @@
     const resp = await fetch("/api/v1/openfga/check", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         roles: [$("chkRole").value],
         env: $("chkEnv").value,
@@ -319,7 +351,7 @@
     const resp = await fetch("/api/v1/openfga/tuples", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         action,
         user: $("mutUser").value.trim(),
@@ -331,6 +363,18 @@
     $("mutStatus").textContent = d.ok ? action + " ok" : "err: " + (d.error || resp.status);
     if (d.ok) await loadAll();
   }
+
+  $("saveTokenBtn").addEventListener("click", () => {
+    const val = ($("authToken").value || "").trim();
+    if (val) sessionStorage.setItem(TOKEN_KEY, val);
+    else sessionStorage.removeItem(TOKEN_KEY);
+    loadAll();
+  });
+  $("clearTokenBtn").addEventListener("click", () => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    $("authToken").value = "";
+    loadAll();
+  });
 
   $("writeTupleBtn").addEventListener("click", () => mutateTuple("write"));
   $("deleteTupleBtn").addEventListener("click", () => mutateTuple("delete"));
