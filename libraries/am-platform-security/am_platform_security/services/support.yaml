@@ -1,0 +1,14 @@
+id: support
+description: "AM Support Agent and Zoho Cliq desk operations"
+connect_roles: ["access-support", "am-ops", "am-admin"]
+tool_prefixes: ["support_", "zoho_"]
+host_slugs: ["am-support-agent", "zoho", "zoho-cliq"]
+upstreams:
+  - slug: am-support-agent
+    url_env: SUPPORT_AGENT_MCP_URL
+    default_url: "https://support.asrax.in/mcp"
+    prefix: support
+    visibility: internal
+    required_roles: ["access-support", "am-ops", "am-admin"]
+tools:
+  - { name: zoho_cliq_post_message, description: "Post a message to a Zoho Cliq channel", mode: write, roles: ["access-support", "am-ops", "am-admin"] }

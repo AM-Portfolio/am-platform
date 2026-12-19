@@ -1,0 +1,28 @@
+id: platform
+description: "AM MCP Hub core, skills/agents/rules catalog, tasks, LiteLLM, and Vault"
+connect_roles: ["am-viewer", "team-platform", "am-ops", "am-admin"]
+tool_prefixes: ["hub_", "catalog_", "list_", "get_", "task_", "litellm_", "vault_"]
+host_slugs: ["asrax", "am-mcp-hub", "litellm", "vault"]
+upstreams: []
+tools:
+  - { name: hub_status, description: "List enabled AM MCP Hub integrations and Vault ref status", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: plugin_status, description: "List domain MCP plugins and mapped host/upstream slugs", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: catalog_overview, description: "Counts and names for mounted asrax skills, agents, rules, and launchers", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: list_skills, description: "List all SKILL.md entries", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_skill, description: "Read full skill markdown + frontmatter by name", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: list_agents, description: "List agent markdown files", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_agent, description: "Read agent markdown by name", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: list_rules, description: "List rule markdown files", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: list_mcp_launchers, description: "List MCP launcher scripts", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: task_list, description: "List queued hub tasks", mode: read, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: task_get, description: "Get a hub task by id", mode: read, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: task_claim, description: "Claim a hub task", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: task_add_step, description: "Add a step to a hub task", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: task_set_analysis, description: "Set analysis output on a hub task", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: task_complete_phase, description: "Complete a phase of a hub task", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: task_complete, description: "Mark a hub task complete", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: litellm_list_models, description: "List available LiteLLM models", mode: read, roles: ["am-viewer", "team-platform", "team-apps", "am-ops", "am-admin"] }
+  - { name: vault_health, description: "Check HashiCorp Vault health", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: vault_list_secrets, description: "List Vault KV v2 secret keys under a mount/path", mode: read, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: vault_read_secret, description: "Read a Vault KV v2 secret", mode: read, roles: ["am-ops", "am-admin"] }
+  - { name: vault_write_secret, description: "Write/update a Vault KV v2 secret", mode: write, roles: ["am-ops", "am-admin"] }

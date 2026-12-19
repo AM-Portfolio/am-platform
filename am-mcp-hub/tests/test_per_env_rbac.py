@@ -16,11 +16,11 @@ def test_plugin_split_and_inventory():
     assert {"finance", "market-data", "product", "notifications", "release", "jarvis"} <= ids
     assert inventoried_slugs_missing_plugin() == []
 
-    # Finance must contain ONLY am-fin-agent
+    # Finance contains am-fin-agent and am-mcp-server
     fin = get_plugin("finance")
     assert fin is not None
-    assert fin.upstream_slugs == ("am-fin-agent",)
-    assert fin.host_slugs == ("am-fin-agent",)
+    assert fin.upstream_slugs == ("am-fin-agent", "am-mcp-server")
+    assert fin.host_slugs == ("am-fin-agent", "am-mcp-server")
 
     # Separate internal categories for upstox & am-asrax-product
     assert plugin_for_slug("upstox") == "market-data"
@@ -103,7 +103,8 @@ def test_team_apps_rw_in_dev_ro_in_prod():
 def test_upstreams_resolve_per_env():
     preprod = {u.slug: u for u in build_default_upstreams("preprod")}
     assert preprod["am-fin-agent"].url == "https://am-preprod.asrax.in/ai/mcp"
-    assert preprod["am-mcp-server"].plugin == "platform"
+    assert preprod["am-mcp-server"].plugin == "finance"
+    assert preprod["am-mcp-server"].prefix == ""
     assert preprod["am-dev-agent"].plugin == "developer"
     assert preprod["jarvis-api"].plugin == "jarvis"
     assert preprod["gitnexus"].plugin == "developer"

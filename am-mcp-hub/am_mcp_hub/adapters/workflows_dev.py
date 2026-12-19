@@ -13,6 +13,38 @@ _DEV_WRITE = ("team-apps", "am-ops", "am-admin")
 
 
 def build_workflows_and_dev_tools() -> list[dict[str, Any]]:
+    async def temporal_list_namespaces(_: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "TEMPORAL_HTTP_URL", "/api/v1/namespaces")
+
+    async def temporal_describe_namespace(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        return await rest_json("GET", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}")
+
+    async def temporal_create_namespace(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "").strip()
+        if not ns:
+            return {"ok": False, "error": "namespace is required"}
+        return await rest_json(
+            "POST",
+            "TEMPORAL_HTTP_URL",
+            f"/api/v1/namespaces/{ns}",
+            json_body={"workflowExecutionRetentionPeriod": str(args.get("retention") or "604800s")},
+        )
+
+    async def temporal_pause_schedule(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        sid = str(args.get("schedule_id") or "").strip()
+        if not sid:
+            return {"ok": False, "error": "schedule_id is required"}
+        return await rest_json("POST", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/schedules/{sid}/pause", json_body={"note": str(args.get("note") or "paused via am-mcp-hub")})
+
+    async def temporal_unpause_schedule(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        sid = str(args.get("schedule_id") or "").strip()
+        if not sid:
+            return {"ok": False, "error": "schedule_id is required"}
+        return await rest_json("POST", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/schedules/{sid}/unpause", json_body={"note": str(args.get("note") or "unpaused via am-mcp-hub")})
+
     async def temporal_list_workflows(args: dict[str, Any]) -> dict[str, Any]:
         ns = str(args.get("namespace") or "default").strip()
         return await rest_json(
@@ -204,7 +236,102 @@ def build_workflows_and_dev_tools() -> list[dict[str, Any]]:
             json_body=args.get("issue") or {},
         )
 
+    async def postman_get_collection(args: dict[str, Any]) -> dict[str, Any]:
+        cid = str(args.get("collection_id") or "").strip()
+        if not cid:
+            return {"ok": False, "error": "collection_id is required"}
+        return await rest_json("GET", "POSTMAN_API_URL", f"/collections/{cid}", default_base_url="https://api.getpostman.com", token_env="POSTMAN_API_KEY", auth_scheme="x-api-key")
+
+    async def postman_update_collection(args: dict[str, Any]) -> dict[str, Any]:
+        cid = str(args.get("collection_id") or "").strip()
+        if not cid:
+            return {"ok": False, "error": "collection_id is required"}
+        return await rest_json("PUT", "POSTMAN_API_URL", f"/collections/{cid}", default_base_url="https://api.getpostman.com", token_env="POSTMAN_API_KEY", auth_scheme="x-api-key", json_body={"collection": args.get("collection") or {}})
+
+    async def growthbook_get_feature(args: dict[str, Any]) -> dict[str, Any]:
+        fid = str(args.get("feature_id") or "").strip()
+        if not fid:
+            return {"ok": False, "error": "feature_id is required"}
+        return await rest_json("GET", "GROWTHBOOK_API_URL", f"/api/v1/features/{fid}", default_base_url="https://api.growthbook.io", token_env="GROWTHBOOK_SECRET_API_KEY")
+
+    async def bytebase_list_databases(args: dict[str, Any]) -> dict[str, Any]:
+        inst = str(args.get("instance") or "").strip()
+        if not inst:
+            return {"ok": False, "error": "instance is required"}
+        return await rest_json("GET", "BYTEBASE_URL", f"/v1/instances/{inst}/databases", token_env="BYTEBASE_TOKEN")
+
+    async def bytebase_execute_rollout(args: dict[str, Any]) -> dict[str, Any]:
+        project = str(args.get("project") or "default").strip()
+        rollout = str(args.get("rollout") or "").strip()
+        if not rollout:
+            return {"ok": False, "error": "rollout is required"}
+        return await rest_json("POST", "BYTEBASE_URL", f"/v1/projects/{project}/rollouts/{rollout}:execute", token_env="BYTEBASE_TOKEN", json_body={})
+
+    async def temporal_update_namespace(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "").strip()
+        if not ns:
+            return {"ok": False, "error": "namespace is required"}
+        return await rest_json("POST", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/update", json_body=args.get("config") or {})
+
+    async def temporal_count_workflows(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        return await rest_json("GET", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/workflows/count", params={"query": args.get("query", "")})
+
+    async def temporal_reset_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        return await rest_json("POST", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/workflows/{wid}/reset", json_body={"reason": str(args.get("reason") or "reset via am-mcp-hub"), "workflowTaskFinishEventId": int(args.get("event_id") or 4)})
+
+    async def temporal_create_schedule(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        sid = str(args.get("schedule_id") or "").strip()
+        if not sid:
+            return {"ok": False, "error": "schedule_id is required"}
+        return await rest_json("POST", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/schedules/{sid}", json_body=args.get("schedule") or {})
+
+    async def temporal_delete_schedule(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        sid = str(args.get("schedule_id") or "").strip()
+        if not sid:
+            return {"ok": False, "error": "schedule_id is required"}
+        return await rest_json("DELETE", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/schedules/{sid}")
+
+    async def temporal_describe_task_queue(args: dict[str, Any]) -> dict[str, Any]:
+        ns = str(args.get("namespace") or "default").strip()
+        tq = str(args.get("task_queue") or "").strip()
+        if not tq:
+            return {"ok": False, "error": "task_queue is required"}
+        return await rest_json("GET", "TEMPORAL_HTTP_URL", f"/api/v1/namespaces/{ns}/task-queues/{tq}")
+
+    async def n8n_get_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        return await rest_json("GET", "N8N_API_URL", f"/api/v1/workflows/{wid}", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key")
+
+    async def n8n_list_executions(args: dict[str, Any]) -> dict[str, Any]:
+        return await rest_json("GET", "N8N_API_URL", "/api/v1/executions", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", params={"workflowId": args.get("workflow_id")} if args.get("workflow_id") else None)
+
+    async def n8n_activate_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        return await rest_json("POST", "N8N_API_URL", f"/api/v1/workflows/{wid}/activate", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", json_body={})
+
+    async def n8n_deactivate_workflow(args: dict[str, Any]) -> dict[str, Any]:
+        wid = str(args.get("workflow_id") or "").strip()
+        if not wid:
+            return {"ok": False, "error": "workflow_id is required"}
+        return await rest_json("POST", "N8N_API_URL", f"/api/v1/workflows/{wid}/deactivate", token_env="N8N_API_KEY", auth_scheme="x-n8n-api-key", json_body={})
+
     return [
+        domain_tool("temporal_list_namespaces", "List all Temporal namespaces", temporal_list_namespaces, plugin="workflows", required_roles=_WF_READ),
+        domain_tool("temporal_describe_namespace", "Describe a Temporal namespace configuration", temporal_describe_namespace, {"namespace": {"type": "string"}}, plugin="workflows", required_roles=_WF_READ),
+        domain_tool("temporal_create_namespace", "Register a new Temporal namespace", temporal_create_namespace, {"namespace": {"type": "string"}, "retention": {"type": "string"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
+        domain_tool("temporal_pause_schedule", "Pause a Temporal schedule", temporal_pause_schedule, {"namespace": {"type": "string"}, "schedule_id": {"type": "string"}, "note": {"type": "string"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
+        domain_tool("temporal_unpause_schedule", "Unpause a Temporal schedule", temporal_unpause_schedule, {"namespace": {"type": "string"}, "schedule_id": {"type": "string"}, "note": {"type": "string"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
         domain_tool(
             "temporal_list_workflows",
             "List Temporal workflow executions for a namespace",
@@ -360,4 +487,19 @@ def build_workflows_and_dev_tools() -> list[dict[str, Any]]:
             required_roles=("access-bytebase-dba", "am-admin"),
             is_write=True,
         ),
+        domain_tool("postman_get_collection", "Get a Postman collection by ID", postman_get_collection, {"collection_id": {"type": "string"}}, plugin="developer", required_roles=_DEV_READ),
+        domain_tool("postman_update_collection", "Update a Postman collection", postman_update_collection, {"collection_id": {"type": "string"}, "collection": {"type": "object"}}, plugin="developer", required_roles=_DEV_WRITE, is_write=True),
+        domain_tool("growthbook_get_feature", "Get a single GrowthBook feature flag", growthbook_get_feature, {"feature_id": {"type": "string"}}, plugin="developer", required_roles=_DEV_READ),
+        domain_tool("bytebase_list_databases", "List databases on a Bytebase instance", bytebase_list_databases, {"instance": {"type": "string"}}, plugin="developer", required_roles=("access-bytebase-user", "access-bytebase-dba", "am-admin")),
+        domain_tool("bytebase_execute_rollout", "Execute an approved Bytebase rollout", bytebase_execute_rollout, {"project": {"type": "string"}, "rollout": {"type": "string"}}, plugin="developer", required_roles=("access-bytebase-dba", "am-admin"), is_write=True),
+        domain_tool("temporal_update_namespace", "Update Temporal namespace config", temporal_update_namespace, {"namespace": {"type": "string"}, "config": {"type": "object"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
+        domain_tool("temporal_count_workflows", "Count Temporal workflow executions", temporal_count_workflows, {"namespace": {"type": "string"}, "query": {"type": "string"}}, plugin="workflows", required_roles=_WF_READ),
+        domain_tool("temporal_reset_workflow", "Reset a Temporal workflow execution", temporal_reset_workflow, {"namespace": {"type": "string"}, "workflow_id": {"type": "string"}, "event_id": {"type": "integer"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
+        domain_tool("temporal_create_schedule", "Create a Temporal schedule", temporal_create_schedule, {"namespace": {"type": "string"}, "schedule_id": {"type": "string"}, "schedule": {"type": "object"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
+        domain_tool("temporal_delete_schedule", "Delete a Temporal schedule", temporal_delete_schedule, {"namespace": {"type": "string"}, "schedule_id": {"type": "string"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
+        domain_tool("temporal_describe_task_queue", "Describe Temporal task queue pollers", temporal_describe_task_queue, {"namespace": {"type": "string"}, "task_queue": {"type": "string"}}, plugin="workflows", required_roles=_WF_READ),
+        domain_tool("n8n_get_workflow", "Get an n8n workflow definition", n8n_get_workflow, {"workflow_id": {"type": "string"}}, plugin="workflows", required_roles=_WF_READ),
+        domain_tool("n8n_list_executions", "List n8n workflow executions", n8n_list_executions, {"workflow_id": {"type": "string"}}, plugin="workflows", required_roles=_WF_READ),
+        domain_tool("n8n_activate_workflow", "Activate an n8n workflow", n8n_activate_workflow, {"workflow_id": {"type": "string"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
+        domain_tool("n8n_deactivate_workflow", "Deactivate an n8n workflow", n8n_deactivate_workflow, {"workflow_id": {"type": "string"}}, plugin="workflows", required_roles=_WF_WRITE, is_write=True),
     ]

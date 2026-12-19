@@ -1,0 +1,85 @@
+id: developer
+description: "Engineering tools: full GitHub MCP, GitNexus, Dev Agent, QA Agent, Tool Agent, Postman, GrowthBook, Bytebase"
+connect_roles: ["team-apps", "team-platform", "access-qa-portal", "access-bytebase-user", "access-bytebase-dba", "am-ops", "am-admin"]
+tool_prefixes: ["github_", "gitnexus_", "qa_", "tools_", "tool_agent_", "dev_agent_", "postman_", "growthbook_", "bytebase_"]
+host_slugs: ["github", "gitnexus", "am-dev-agent", "am-qa-agent", "am-tool-agent", "postman", "growthbook", "bytebase"]
+upstreams:
+  - slug: am-dev-agent
+    url_env: DEV_AGENT_MCP_URL
+    default_url: "https://am.asrax.in/api/v1/dev-agent/mcp"
+    prefix: dev_agent
+    visibility: internal
+    required_roles: ["team-apps", "team-platform", "am-ops", "am-admin"]
+  - slug: am-qa-agent
+    url_env: QA_AGENT_MCP_URL
+    default_url: "https://qa.asrax.in/qa/mcp"
+    prefix: qa
+    visibility: internal
+    required_roles: ["access-qa-portal", "team-apps", "am-ops", "am-admin"]
+  - slug: am-tool-agent
+    url_env: TOOL_AGENT_MCP_URL
+    default_url: "https://am.asrax.in/tools/mcp"
+    prefix: tools
+    visibility: internal
+    required_roles: ["team-apps", "am-ops", "am-admin"]
+  - slug: gitnexus
+    url_env: GITNEXUS_MCP_URL
+    default_url: "https://gitnexus.asrax.in/api/mcp"
+    prefix: gitnexus
+    visibility: internal
+    required_roles: ["team-apps", "team-platform", "am-ops", "am-admin"]
+tools:
+  # Official GitHub MCP toolset
+  - { name: github_whoami, description: "Return authenticated GitHub user", mode: read, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: github_list_repos, description: "List GitHub repositories for org/user", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_get_repo, description: "Get repository metadata", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_search_code, description: "Search code across GitHub repositories", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_search_issues, description: "Search GitHub issues and PRs", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_get_file_contents, description: "Read a file or directory from a GitHub repo", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_list_branches, description: "List branches in a GitHub repository", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_list_commits, description: "List commits on a branch", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_list_issues, description: "List issues in a GitHub repository", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_get_issue, description: "Get a GitHub issue by number", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_create_issue, description: "Create a GitHub issue", mode: create, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_update_issue, description: "Update a GitHub issue", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: github_add_issue_comment, description: "Comment on a GitHub issue or PR", mode: write, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_list_pulls, description: "List pull requests in a GitHub repository", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_get_pull, description: "Get pull request details, diff, and status", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_create_pull, description: "Create a pull request", mode: create, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: github_merge_pull, description: "Merge a pull request", mode: write, roles: ["team-platform", "am-ops", "am-admin"] }
+  - { name: github_list_workflows, description: "List GitHub Actions workflows in a repo", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_list_workflow_runs, description: "List GitHub Actions workflow runs", mode: read, roles: ["team-apps", "team-platform", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: github_trigger_workflow, description: "Dispatch a GitHub Actions workflow", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: github_create_branch, description: "Create a branch in a GitHub repository", mode: create, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+  - { name: github_create_or_update_file, description: "Commit a file update in a GitHub repository", mode: write, roles: ["team-apps", "team-platform", "am-ops", "am-admin"] }
+
+  # Agent Health, Postman, GrowthBook, Bytebase
+  - { name: qa_agent_health, description: "Check AM QA Agents health", mode: read, roles: ["access-qa-portal", "team-apps", "am-ops", "am-admin"] }
+  - { name: tool_agent_health, description: "Check AM Tool Agent health", mode: read, roles: ["team-apps", "am-ops", "am-admin"] }
+  - name: postman_list_collections
+    description: "List Postman collections"
+    mode: read
+    roles: ["team-apps", "access-qa-portal", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: POSTMAN_API_URL, path: "/collections", default_base_url: "https://api.getpostman.com", token_env: POSTMAN_API_KEY, auth_scheme: x-api-key }
+  - { name: postman_get_collection, description: "Get a Postman collection by uid", mode: read, roles: ["team-apps", "access-qa-portal", "am-ops", "am-admin"] }
+  - name: postman_list_environments
+    description: "List Postman environments"
+    mode: read
+    roles: ["team-apps", "access-qa-portal", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: POSTMAN_API_URL, path: "/environments", default_base_url: "https://api.getpostman.com", token_env: POSTMAN_API_KEY, auth_scheme: x-api-key }
+  - { name: postman_update_collection, description: "Update a Postman collection", mode: write, roles: ["team-apps", "access-qa-portal", "am-ops", "am-admin"] }
+  - name: growthbook_list_features
+    description: "List GrowthBook feature flags"
+    mode: read
+    roles: ["team-apps", "access-qa-portal", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: GROWTHBOOK_API_URL, path: "/api/v1/features", default_base_url: "https://api.growthbook.io", token_env: GROWTHBOOK_SECRET_API_KEY }
+  - { name: growthbook_get_feature, description: "Get a GrowthBook feature flag by id", mode: read, roles: ["team-apps", "access-qa-portal", "am-ops", "am-admin"] }
+  - { name: growthbook_toggle_feature, description: "Toggle a GrowthBook feature flag", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - name: bytebase_list_instances
+    description: "List Bytebase database instances"
+    mode: read
+    roles: ["access-bytebase-user", "access-bytebase-dba", "team-apps", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: BYTEBASE_URL, path: "/v1/instances", token_env: BYTEBASE_TOKEN }
+  - { name: bytebase_list_databases, description: "List databases in a Bytebase instance", mode: read, roles: ["access-bytebase-user", "access-bytebase-dba", "team-apps", "am-ops", "am-admin"] }
+  - { name: bytebase_create_issue, description: "Create a Bytebase SQL change issue", mode: create, roles: ["access-bytebase-dba", "am-ops", "am-admin"] }
+  - { name: bytebase_execute_rollout, description: "Approve/roll out a Bytebase SQL issue", mode: write, roles: ["access-bytebase-dba", "am-ops", "am-admin"] }

@@ -1,0 +1,43 @@
+id: marketing
+description: "Marketing agents, ASRAX Studio, Postiz, LinkedIn, Meta, YouTube, Stitch"
+connect_roles: ["marketing", "access-asrax-studio", "am-ops", "am-admin"]
+tool_prefixes: ["mkt_", "studio_", "postiz_", "linkedin_", "meta_", "youtube_", "stitch_"]
+host_slugs: ["linkedin", "linkedin-profiles", "meta", "youtube", "stitch"]
+upstreams:
+  - slug: mkt-agent
+    url_env: MKT_AGENT_MCP_URL
+    default_url: "https://mkt-agent.asrax.in/mkt/mcp"
+    prefix: mkt
+    visibility: subscriber
+    required_roles: ["marketing", "am-ops", "am-admin"]
+  - slug: asrax-studio
+    url_env: STUDIO_MCP_URL
+    default_url: "https://studio.asrax.in/mcp"
+    prefix: studio
+    visibility: subscriber
+    required_roles: ["marketing", "access-asrax-studio", "am-ops", "am-admin"]
+  - slug: postiz
+    url_env: POSTIZ_MCP_URL
+    default_url: "https://postiz.asrax.in/mcp"
+    prefix: postiz
+    visibility: subscriber
+    required_roles: ["marketing", "am-ops", "am-admin"]
+    auth_mode: bearer_env
+    auth_env: POSTIZ_API_KEY
+tools:
+  - name: linkedin_profile
+    description: "Get LinkedIn organization/profile info"
+    mode: read
+    roles: ["marketing", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: LINKEDIN_API_URL, path: "/v2/me", default_base_url: "https://api.linkedin.com", token_env: LINKEDIN_ACCESS_TOKEN }
+  - { name: meta_insights, description: "Get Meta Ads/Page insights", mode: read, roles: ["marketing", "am-ops", "am-admin"] }
+  - name: youtube_analytics
+    description: "Get YouTube channel analytics"
+    mode: read
+    roles: ["marketing", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: YOUTUBE_API_URL, path: "/youtube/v3/channels", default_base_url: "https://www.googleapis.com", token_env: YOUTUBE_ACCESS_TOKEN }
+  - name: stitch_screens
+    description: "List Google Stitch generated UI screens"
+    mode: read
+    roles: ["marketing", "access-asrax-studio", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: STITCH_API_URL, path: "/v1/projects", token_env: STITCH_API_KEY }

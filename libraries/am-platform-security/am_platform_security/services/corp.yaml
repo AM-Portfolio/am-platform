@@ -1,0 +1,17 @@
+id: corp
+description: "ASRAX corp docs, OpenProject, and Karakeep"
+connect_roles: ["team-apps", "access-corp-docs", "am-ops", "am-admin"]
+tool_prefixes: ["corp_", "asrax_corp_", "openproject_", "karakeep_"]
+host_slugs: ["am-asrax-corp", "openproject"]
+upstreams: []
+tools:
+  - name: asrax_corp_docs
+    description: "List ASRAX corporate documentation"
+    mode: read
+    roles: ["team-apps", "access-corp-docs", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: ASRAX_CORP_URL, path: "/api/docs", token_env: ASRAX_CORP_TOKEN }
+  - name: openproject_list_projects
+    description: "List OpenProject projects"
+    mode: read
+    roles: ["team-apps", "access-corp-docs", "am-ops", "am-admin"]
+    rest: { method: GET, url_env: OPENPROJECT_URL, path: "/api/v3/projects", token_env: OPENPROJECT_API_KEY }

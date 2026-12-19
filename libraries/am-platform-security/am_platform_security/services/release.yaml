@@ -1,0 +1,10 @@
+id: release
+description: "Google Play Console and Codemagic CI/CD builds"
+connect_roles: ["access-release", "team-apps", "am-ops", "am-admin"]
+tool_prefixes: ["play_console_", "codemagic_"]
+host_slugs: ["play-console", "codemagic"]
+upstreams: []
+tools:
+  - { name: play_console_tracks, description: "List Google Play Console release tracks", mode: read, roles: ["access-release", "team-apps", "am-ops", "am-admin"] }
+  - { name: codemagic_list_builds, description: "List recent Codemagic CI/CD builds", mode: read, roles: ["access-release", "team-apps", "am-ops", "am-admin"] }
+  - { name: codemagic_trigger_build, description: "Trigger a Codemagic CI/CD build", mode: write, roles: ["access-release", "am-ops", "am-admin"] }

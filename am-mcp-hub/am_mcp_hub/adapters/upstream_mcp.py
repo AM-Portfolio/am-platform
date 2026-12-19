@@ -12,13 +12,22 @@ from typing import Any
 from urllib.parse import urljoin
 
 import httpx
-from am_mcp_core import cluster_service_url, normalize_env
+from am_mcp_core import normalize_env
 
 _CACHE_TTL_SECONDS = 60.0
 _TOOLS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
-_READ_PREFIXES = ("list_", "get_", "read_", "search_", "query_", "describe_", "show_", "check_")
+_READ_PREFIXES = (
+    "list_", "get_", "read_", "search_", "query_", "describe_", "show_", "check_",
+    "filter_", "find_", "health", "ready", "live", "calculate_", "ask_",
+)
 _CREATE_PREFIXES = ("create_", "draft_", "generate_", "start_", "trigger_", "run_")
+_WRITE_PREFIXES = (
+    "write_", "update_", "upsert_", "delete_", "remove_", "assign_", "reset_",
+    "revoke_", "approve_", "execute_", "sync_", "rollback_", "save_", "send_",
+    "activate_", "deactivate_", "cancel_", "place_", "modify_", "put_", "post_", "patch_",
+)
+_WRITE_SUFFIXES = ("_post", "_put", "_patch", "_delete")
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,10 +91,10 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         UpstreamServerConfig(
             slug="am-mcp-server",
             url=os.getenv("AM_MCP_SERVER_URL", f"https://{am_host}/mcp"),
-            prefix="core",
-            visibility="internal",
-            required_roles=("am-ops", "team-apps", "team-platform", "am-admin"),
-            plugin="platform",
+            prefix="",
+            visibility="subscriber",
+            required_roles=("am-user", "team-apps", "am-ops", "am-admin"),
+            plugin="finance",
         ),
         UpstreamServerConfig(
             slug="postiz",
@@ -174,7 +183,7 @@ def load_upstreams() -> list[UpstreamServerConfig]:
                 UpstreamServerConfig(
                     slug=str(item["slug"]),
                     url=str(item["url"]),
-                    prefix=str(item.get("prefix") or item["slug"]),
+                    prefix=str(item["prefix"]) if item.get("prefix") is not None else str(item["slug"]),
                     visibility=str(item.get("visibility") or "internal"),
                     required_roles=tuple(item.get("required_roles") or ("am-admin",)),
                     auth_mode=str(item.get("auth_mode") or "forward_user_jwt"),
@@ -190,10 +199,12 @@ def load_upstreams() -> list[UpstreamServerConfig]:
 
 def infer_required_scope(tool_name: str) -> str:
     lower = tool_name.lower()
-    if lower.startswith(_READ_PREFIXES):
-        return "mcp:read"
+    if lower.endswith(_WRITE_SUFFIXES) or lower.startswith(_WRITE_PREFIXES):
+        return "mcp:write"
     if lower.startswith(_CREATE_PREFIXES):
         return "mcp:create"
+    if lower.endswith("_get") or lower.startswith(_READ_PREFIXES):
+        return "mcp:read"
     return "mcp:tools"
 
 
@@ -432,7 +443,7 @@ async def build_upstream_tools(user_token: str | None = None) -> list[dict[str, 
             orig_name = str(item.get("name") or "").strip()
             if not orig_name:
                 continue
-            prefixed = f"{upstream.prefix}_{orig_name}"
+            prefixed = f"{upstream.prefix}_{orig_name}" if upstream.prefix else orig_name
 
             async def _handler(
                 args: dict[str, Any],
@@ -441,6 +452,7 @@ async def build_upstream_tools(user_token: str | None = None) -> list[dict[str, 
             ) -> dict[str, Any]:
                 return await call_upstream_tool(_u, _name, args, user_token=user_token)
 
+            required_scope = infer_required_scope(orig_name)
             tools.append(
                 {
                     "name": prefixed,
@@ -450,7 +462,8 @@ async def build_upstream_tools(user_token: str | None = None) -> list[dict[str, 
                     "handler": _handler,
                     "visibility": upstream.visibility,
                     "required_roles": upstream.required_roles,
-                    "required_scope": infer_required_scope(orig_name),
+                    "required_scope": required_scope,
+                    "is_write": required_scope in ("mcp:write", "mcp:create"),
                     "plugin": upstream.plugin,
                     "upstream_slug": upstream.slug,
                 }

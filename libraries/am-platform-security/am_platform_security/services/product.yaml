@@ -1,0 +1,8 @@
+id: product
+description: "ASRAX product catalog (internal only; denied for am-user)"
+connect_roles: ["team-apps", "am-ops", "am-admin"]
+tool_prefixes: ["product_", "asrax_product_"]
+host_slugs: ["am-asrax-product"]
+upstreams: []
+tools:
+  - { name: asrax_product_catalog, description: "Fetch ASRAX product catalog", mode: read, roles: ["team-apps", "am-ops", "am-admin"] }

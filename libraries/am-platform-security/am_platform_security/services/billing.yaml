@@ -1,0 +1,8 @@
+id: billing
+description: "Subscriptions and Lago billing"
+connect_roles: ["am-ops", "am-admin"]
+tool_prefixes: ["subscription_", "lago_"]
+host_slugs: ["subscription"]
+upstreams: []
+tools:
+  - { name: subscription_get_plan, description: "Get subscription plan details", mode: read, roles: ["am-ops", "am-admin"] }
