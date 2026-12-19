@@ -67,3 +67,8 @@ def test_jarvis_viewer_denied_operator_tool():
     )
     assert is_tool_allowed(viewer, tool) is False
     assert is_tool_allowed(operator, tool) is True
+
+
+def test_am_user_only_does_not_get_am_viewer():
+    roles = normalize_roles(["am-user", "default-roles-am-dev-realm", "offline_access"])
+    assert roles == ("am-user",)

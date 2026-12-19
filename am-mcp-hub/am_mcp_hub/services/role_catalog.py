@@ -103,8 +103,10 @@ def canonicalize_roles(roles: Iterable[str]) -> tuple[str, ...]:
 
 
 def normalize_roles(roles: Iterable[str]) -> tuple[str, ...]:
-    """User-facing role set: aliases resolved + am-viewer when not admin."""
+    """User-facing role set: aliases resolved + am-viewer for staff (never for am-user-only)."""
     out = list(canonicalize_roles(roles))
+    if out == ["am-user"]:
+        return tuple(out)
     if ROLE_AM_ADMIN not in out and ROLE_AM_VIEWER not in out:
         out.append(ROLE_AM_VIEWER)
     return tuple(out)
