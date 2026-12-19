@@ -56,7 +56,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-dev-agent",
-            url=cluster_service_url("am-dev-agent", "am-agents", 8140, path="/mcp", env=active_env),
+            url=cluster_service_url("am-dev-agent", "am-apps", 8095, path="/mcp", env=active_env),
             prefix="dev_agent",
             visibility="internal",
             required_roles=("team-apps", "team-platform", "am-ops", "am-admin"),
@@ -90,7 +90,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-fin-agent",
-            url=cluster_service_url("am-fin-agent", "am-agents", 8090, path="/ai/mcp", env=active_env),
+            url=cluster_service_url("am-fin-agent", "am-agents", 8101, path="/ai/mcp", env=active_env),
             prefix="fin",
             visibility="subscriber",
             required_roles=("am-user", "team-apps", "am-ops", "am-admin"),
@@ -98,7 +98,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="am-support-agent",
-            url=cluster_service_url("am-support-agent", "am-agents", 8080, path="/mcp", env=active_env),
+            url=f"http://am-support-agent.am-agents-{active_env}.svc.cluster.local:8080/mcp",
             prefix="support",
             visibility="internal",
             required_roles=("access-support", "am-ops", "am-admin"),
@@ -114,7 +114,7 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
         ),
         UpstreamServerConfig(
             slug="jarvis-api",
-            url=cluster_service_url("jarvis-api", "am-agents", 8000, path="/mcp", env=active_env),
+            url=f"http://jarvis-api.am-apps-{active_env}.svc.cluster.local:8080/mcp",
             prefix="jarvis",
             visibility="internal",
             required_roles=(
@@ -140,10 +140,10 @@ def build_default_upstreams(env: str | None = None) -> tuple[UpstreamServerConfi
             url=os.getenv(
                 "SUPOPS_MCP_URL",
                 {
-                    "dev": "https://sup-dev.asrax.in/api/mcp",
-                    "preprod": "https://sup-preprod.asrax.in/api/mcp",
+                    "dev": "https://sup.asrax.in/api/mcp",
+                    "preprod": "https://sup.asrax.in/api/mcp",
                     "prod": "https://sup.asrax.in/api/mcp",
-                }.get(active_env, "https://sup-dev.asrax.in/api/mcp"),
+                }.get(active_env, "https://sup.asrax.in/api/mcp"),
             ),
             prefix="supops",
             visibility="internal",
@@ -199,6 +199,7 @@ def _auth_headers(upstream: UpstreamServerConfig, user_token: str | None) -> dic
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
+        "User-Agent": "am-mcp-hub/1.0",
     }
     if upstream.auth_mode == "forward_user_jwt" and user_token:
         headers["Authorization"] = f"Bearer {user_token}"
@@ -313,6 +314,46 @@ async def _sse_rpc(
     return {}
 
 
+async def _http_rpc(
+    upstream: UpstreamServerConfig,
+    method: str,
+    params: dict[str, Any],
+    user_token: str | None,
+    *,
+    timeout: float = 15.0,
+) -> httpx.Response:
+    headers = _auth_headers(upstream, user_token)
+    payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp = await client.post(upstream.url, headers=headers, json=payload)
+        if resp.status_code == 400 and ("initialize" in resp.text.lower() or "session" in resp.text.lower()):
+            init_resp = await client.post(
+                upstream.url,
+                headers=headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 0,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {},
+                        "clientInfo": {"name": "am-mcp-hub", "version": "1.0"},
+                    },
+                },
+            )
+            sid = init_resp.headers.get("mcp-session-id") or init_resp.headers.get("Mcp-Session-Id")
+            sess_headers = dict(headers)
+            if sid:
+                sess_headers["Mcp-Session-Id"] = sid
+            await client.post(
+                upstream.url,
+                headers=sess_headers,
+                json={"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+            )
+            resp = await client.post(upstream.url, headers=sess_headers, json=payload)
+        return resp
+
+
 async def fetch_upstream_tools(
     upstream: UpstreamServerConfig,
     user_token: str | None = None,
@@ -327,15 +368,10 @@ async def fetch_upstream_tools(
         if upstream.url.rstrip("/").endswith("/sse"):
             data = await _sse_rpc(upstream, "tools/list", {}, user_token, timeout=5.0)
         else:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(
-                    upstream.url,
-                    headers=_auth_headers(upstream, user_token),
-                    json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-                )
-                if resp.status_code != 200:
-                    return []
-                data = _parse_mcp_response(resp)
+            resp = await _http_rpc(upstream, "tools/list", {}, user_token, timeout=15.0)
+            if resp.status_code != 200:
+                return []
+            data = _parse_mcp_response(resp)
         raw_tools = (data.get("result") or {}).get("tools") or []
         if not isinstance(raw_tools, list):
             return []
@@ -363,20 +399,16 @@ async def call_upstream_tool(
             if not body:
                 return {"ok": False, "error": "Empty SSE response"}
         else:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                resp = await client.post(
-                    upstream.url,
-                    headers=_auth_headers(upstream, user_token),
-                    json={
-                        "jsonrpc": "2.0",
-                        "id": 1,
-                        "method": "tools/call",
-                        "params": {"name": original_name, "arguments": arguments},
-                    },
-                )
-                if resp.status_code >= 400:
-                    return {"ok": False, "status": resp.status_code, "error": resp.text[:500]}
-                body = _parse_mcp_response(resp)
+            resp = await _http_rpc(
+                upstream,
+                "tools/call",
+                {"name": original_name, "arguments": arguments},
+                user_token,
+                timeout=20.0,
+            )
+            if resp.status_code >= 400:
+                return {"ok": False, "status": resp.status_code, "error": resp.text[:500]}
+            body = _parse_mcp_response(resp)
         if "error" in body:
             return {"ok": False, "error": body["error"]}
         return {"ok": True, "result": body.get("result")}
