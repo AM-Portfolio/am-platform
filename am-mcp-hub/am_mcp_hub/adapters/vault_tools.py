@@ -47,7 +47,7 @@ async def _vault(
         subpath,
         default_base_url="https://vault.asrax.in",
         token_env="VAULT_TOKEN",
-        auth_scheme="raw",
+        auth_scheme="x-vault-token",
         extra_headers=extra_headers,
         params=params,
         json_body=json_body,

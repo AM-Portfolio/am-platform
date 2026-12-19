@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 from am_mcp_hub.adapters._http_bridge import domain_tool, rest_json
+from am_mcp_hub.core.config import get_settings
 
 
 def _q(val: Any) -> str:
@@ -264,6 +265,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             "GET",
             "ARGOCD_URL",
             "/api/v1/applications",
+            default_base_url=get_settings().argocd_url,
             token_env="ARGOCD_AUTH_TOKEN",
             params={"search": args.get("search", "")} if args.get("search") else None,
         )
@@ -272,7 +274,13 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
         name = str(args.get("name") or "").strip()
         if not name:
             return {"ok": False, "error": "name is required"}
-        return await rest_json("GET", "ARGOCD_URL", f"/api/v1/applications/{_q(name)}", token_env="ARGOCD_AUTH_TOKEN")
+        return await rest_json(
+            "GET",
+            "ARGOCD_URL",
+            f"/api/v1/applications/{_q(name)}",
+            default_base_url=get_settings().argocd_url,
+            token_env="ARGOCD_AUTH_TOKEN",
+        )
 
     async def argocd_sync_app(args: dict[str, Any]) -> dict[str, Any]:
         name = str(args.get("name") or "").strip()
@@ -282,6 +290,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             "POST",
             "ARGOCD_URL",
             f"/api/v1/applications/{_q(name)}/sync",
+            default_base_url=get_settings().argocd_url,
             token_env="ARGOCD_AUTH_TOKEN",
             json_body={"prune": bool(args.get("prune", False))},
         )
@@ -294,12 +303,19 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             "POST",
             "ARGOCD_URL",
             f"/api/v1/applications/{_q(name)}/rollback",
+            default_base_url=get_settings().argocd_url,
             token_env="ARGOCD_AUTH_TOKEN",
             json_body={"id": int(args.get("history_id") or 0)},
         )
 
     async def minio_list_buckets(_: dict[str, Any]) -> dict[str, Any]:
-        return await rest_json("GET", "MINIO_URL", "/api/v1/buckets", token_env="MINIO_ACCESS_TOKEN")
+        return await rest_json(
+            "GET",
+            "MINIO_URL",
+            "/api/v1/buckets",
+            default_base_url=get_settings().minio_url,
+            token_env="MINIO_ACCESS_TOKEN",
+        )
 
     async def minio_list_objects(args: dict[str, Any]) -> dict[str, Any]:
         bucket = str(args.get("bucket") or "").strip()
@@ -309,6 +325,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             "GET",
             "MINIO_URL",
             f"/api/v1/buckets/{_q(bucket)}/objects",
+            default_base_url=get_settings().minio_url,
             token_env="MINIO_ACCESS_TOKEN",
             params={"prefix": args.get("prefix", "")},
         )
@@ -322,6 +339,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             "PUT",
             "MINIO_URL",
             f"/api/v1/buckets/{_q(bucket)}/objects/{_q(key)}",
+            default_base_url=get_settings().minio_url,
             token_env="MINIO_ACCESS_TOKEN",
             json_body={"content": args.get("content", "")},
         )
@@ -335,6 +353,7 @@ def build_ops_and_release_tools() -> list[dict[str, Any]]:
             "DELETE",
             "MINIO_URL",
             f"/api/v1/buckets/{_q(bucket)}/objects/{_q(key)}",
+            default_base_url=get_settings().minio_url,
             token_env="MINIO_ACCESS_TOKEN",
         )
 
