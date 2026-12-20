@@ -445,7 +445,11 @@ async def build_tools(
             async def litellm_models(
                 args: dict[str, Any], _path=integ.vault_path
             ) -> dict[str, Any]:
-                key = (args.get("master_key") or "").strip()
+                key = (
+                    args.get("master_key")
+                    or settings.litellm_master_key
+                    or os.getenv("LITELLM_MASTER_KEY", "")
+                ).strip()
                 headers = {"Accept": "application/json"}
                 if key:
                     headers["Authorization"] = f"Bearer {key}"
