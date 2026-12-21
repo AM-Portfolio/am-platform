@@ -47,6 +47,53 @@ tools:
   - { name: get_trade_metrics, description: "Get aggregated trade performance metrics", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
   - { name: get_trade_portfolio_summaries, description: "Get trade summaries grouped by portfolio", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
 
+  # AM Fin Agent Phase 2b market tools (read/compute, am-mcp-server MarketExtendedTools)
+  - { name: get_index_performance, description: "Get index performance metrics with asOf timestamp", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_available_indices, description: "List available market indices", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_technical_analysis, description: "Get technical indicators for a symbol (informational, not advice)", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_seasonality, description: "Get historical seasonality statistics for a symbol", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_market_heatmap, description: "Get market heatmap by sector and performance", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_monthly_performance, description: "Get monthly performance returns for a symbol or index", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_ipo_list, description: "List current and upcoming IPOs", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_ipo_detail, description: "Get details for a specific IPO", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_ipo_subscription, description: "Get IPO subscription status", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_ipo_calendar, description: "Get IPO calendar for a date range", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_option_chain, description: "Get option chain for an underlying (informational, not advice)", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_oi_data, description: "Get open interest data for an underlying", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_oi_change, description: "Get open interest change for an underlying", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_futures_quote, description: "Get futures quote for an underlying", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_fii_dii_flows, description: "Get FII and DII institutional flows", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_market_status, description: "Get current exchange market status", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_market_holidays, description: "List exchange market holidays", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_company_profile, description: "Get company profile for a symbol", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_financial_ratios, description: "Get financial ratios for a symbol", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_financials, description: "Get financial statements for a symbol", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_shareholding, description: "Get shareholding pattern for a symbol", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_corporate_actions, description: "Get corporate actions for a symbol", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: get_peers, description: "Get peer companies for a symbol", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: calculate_brokerage, description: "Calculate brokerage and charges for an order", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+  - { name: calculate_margin, description: "Calculate margin required for an order", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
+
+  # AM Fin Agent Phase 3 write tools (am-mcp-server WriteTools; JWT-bound, gated by AI_WRITE_TOOLS_ENABLED).
+  # am-user is intentionally NOT granted write tools until the HITL confirm flow is enforced at the MCP layer.
+  # delete_portfolio is intentionally absent (denylisted).
+  - { name: create_watchlist, description: "Create a watchlist for the authenticated user", mode: create, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: add_watchlist_item, description: "Add a symbol to a watchlist", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: remove_watchlist_item, description: "Remove a symbol from a watchlist", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: create_journal_entry, description: "Create a trade journal entry", mode: create, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: update_journal_entry, description: "Update a trade journal entry", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: place_paper_order, description: "Place a paper (simulated) order", mode: create, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: rename_portfolio, description: "Rename a portfolio", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: add_portfolio_holding, description: "Add a holding to a portfolio", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: update_portfolio_holding, description: "Update a portfolio holding", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: remove_portfolio_holding, description: "Remove a holding from a portfolio", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: create_basket_draft, description: "Create a basket draft", mode: create, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: update_basket_draft, description: "Update a basket draft", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: place_order, description: "Place a live order via OMS", mode: create, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: modify_order, description: "Modify an open order via OMS", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: cancel_order, description: "Cancel an open order via OMS", mode: write, roles: ["team-apps", "am-ops", "am-admin"] }
+  - { name: create_portfolio_from_basket, description: "Create a portfolio from a basket draft", mode: create, roles: ["team-apps", "am-ops", "am-admin"] }
+
   # am-mcp-server contract pack: am-analysis
   - { name: api_am_analysis_getTopMoversByEntity, description: "[am-analysis] GET /api/v1/analysis/{type}/{id}/top-movers | getTopMoversByEntity | tags: analysis-controller | PATH required: type, id | Query optional: timeFrame, groupBy | Auth: ", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
   - { name: api_am_analysis_getPerformance, description: "[am-analysis] GET /api/v1/analysis/{type}/{id}/performance | getPerformance | tags: analysis-controller | PATH required: type, id | Query optional: timeFrame | Auth: none declared ", mode: read, roles: ["am-user", "team-apps", "am-ops", "am-admin"] }
