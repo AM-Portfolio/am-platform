@@ -137,18 +137,141 @@ class OAuthStore:
         grant.downstream_access = self.box.seal({"token": downstream["access_token"]})
         grant.downstream_expires_at = time.time() + int(downstream.get("expires_in") or 0)
 
-    async def issue_tokens(self, grant: OAuthGrant) -> TokenPair:
+    async def issue_tokens(
+        self,
+        grant: OAuthGrant,
+        *,
+        access_ttl: int = ACCESS_TTL,
+        include_refresh: bool = True,
+    ) -> TokenPair:
         now = time.time()
         access = "amt_" + secrets.token_urlsafe(32)
-        refresh = "amr_" + secrets.token_urlsafe(32)
-        for token, kind, ttl in ((access, "access", ACCESS_TTL), (refresh, "refresh", REFRESH_TTL)):
+        rows = [(access, "access", access_ttl)]
+        refresh = ""
+        if include_refresh:
+            refresh = "amr_" + secrets.token_urlsafe(32)
+            rows.append((refresh, "refresh", REFRESH_TTL))
+        for token, kind, ttl in rows:
             self.session.add(
                 OAuthToken(
                     token_hash=self.hash(token), grant_id=grant.id, kind=kind, expires_at=now + ttl
                 )
             )
         await self.session.commit()
-        return TokenPair(access_token=access, refresh_token=refresh, scope=grant.scope)
+        return TokenPair(
+            access_token=access, refresh_token=refresh, scope=grant.scope, expires_in=access_ttl
+        )
+
+    async def create_pat(
+        self,
+        *,
+        user_id: str,
+        email: str,
+        roles: list[str],
+        scope: str,
+        audience: str,
+        label: str,
+        ttl_days: int,
+        downstream: dict[str, Any],
+    ) -> tuple[dict[str, Any], str]:
+        """Mint a long-lived personal amt_* token backed by Keycloak offline_access."""
+        now = time.time()
+        ttl_seconds = ttl_days * 86400
+        expires_at = now + ttl_seconds
+        grant_id = secrets.token_urlsafe(24)
+        client_id = f"pat:{grant_id}"
+        await self.save_client(
+            {
+                "client_id": client_id,
+                "client_name": label,
+                "kind": "pat",
+                "label": label,
+                "expires_at": expires_at,
+                "redirect_uris": [],
+            }
+        )
+        grant = OAuthGrant(
+            id=grant_id,
+            user_id=user_id,
+            client_id=client_id,
+            email=email.strip().lower(),
+            roles=json.dumps(roles),
+            scope=scope,
+            audience=audience,
+            downstream_refresh="",
+            created_at=now,
+            last_used_at=now,
+        )
+        self._keep_downstream(grant, downstream)
+        self.session.add(grant)
+        await self.session.commit()
+        pair = await self.issue_tokens(grant, access_ttl=ttl_seconds, include_refresh=False)
+        return (
+            {
+                "token_id": grant.id,
+                "label": label,
+                "resource": audience,
+                "scope": scope,
+                "created_at": now,
+                "expires_at": expires_at,
+                "expires_in": ttl_seconds,
+            },
+            pair.access_token,
+        )
+
+    async def list_pats(self, user_id: str) -> list[dict[str, Any]]:
+        """List long-lived personal MCP tokens owned by user_id (never returns plaintext)."""
+        result = await self.session.execute(
+            select(OAuthGrant)
+            .where(OAuthGrant.user_id == user_id, OAuthGrant.client_id.startswith("pat:"))
+            .order_by(OAuthGrant.created_at.desc())
+        )
+        grants = list(result.scalars())
+        now = time.time()
+        out: list[dict[str, Any]] = []
+        for g in grants:
+            meta = await self.get_client(g.client_id) or {}
+            expires_at = float(meta.get("expires_at") or 0.0)
+            if g.revoked_at is not None:
+                state = "revoked"
+            elif expires_at and expires_at <= now:
+                state = "expired"
+            else:
+                state = "active"
+            out.append(
+                {
+                    "token_id": g.id,
+                    "label": meta.get("label") or g.client_id,
+                    "resource": g.audience,
+                    "scope": g.scope,
+                    "created_at": g.created_at,
+                    "last_used_at": g.last_used_at,
+                    "expires_at": expires_at,
+                    "revoked_at": g.revoked_at,
+                    "status": state,
+                }
+            )
+        await self.session.commit()
+        return out
+
+    async def revoke_pat(self, user_id: str, token_id: str) -> str | None:
+        """Revoke a personal MCP token if owned by user_id; returns downstream refresh token."""
+        result = await self.session.execute(
+            select(OAuthGrant).where(
+                OAuthGrant.id == token_id,
+                OAuthGrant.user_id == user_id,
+                OAuthGrant.client_id.startswith("pat:"),
+                OAuthGrant.revoked_at.is_(None),
+            )
+        )
+        grant = result.scalar_one_or_none()
+        if grant is None:
+            await self.session.commit()
+            return None
+        grant.revoked_at = time.time()
+        refresh_tok = self.box.open(grant.downstream_refresh)["token"]
+        await self.session.commit()
+        return refresh_tok
 
     async def _token_row(self, token: str, kind: str) -> OAuthToken | None:
         row = await self.session.get(OAuthToken, self.hash(token), populate_existing=True)

@@ -1,0 +1,397 @@
+<mxfile host="app.diagrams.net" agent="am-architecture-drawio">
+  <diagram id="context" name="Context">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ctx_title" value="long-lived-mcp-token — Context" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1A1A2E;fontColor=#FFFFFF;fontStyle=1;align=left;spacingLeft=12;fontSize=14;strokeColor=#1A1A2E;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1080" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_purpose" value="Purpose: actors, AM Platform + Vault + am-dev-agent boundary, and Keycloak dependency." style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="64" width="800" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_user" value="Developer / Operator&#10;(Laptop IDE / amctl)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="180" width="170" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_agent" value="am-dev-agent&#10;(VPS Coding Runtime)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="340" width="170" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_sys" value="AM Platform&#10;(am-identity + am-mcp-hub)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1168BD;fontColor=#FFFFFF;strokeColor=#0B4F8A;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="380" y="200" width="240" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_vault" value="HashiCorp Vault&#10;(KV-v2 role-scoped)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="390" y="380" width="220" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_kc" value="Keycloak IdP&#10;(offline_access)" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#F5F5F5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="760" y="210" width="200" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_e1" value="mint amt_* / call /mcp" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="ctx_user" target="ctx_sys">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_e2" value="push amt_* to Vault" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="ctx_user" target="ctx_vault">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_e3" value="read amt_* (in-memory)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="ctx_agent" target="ctx_vault">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_e4" value="Bearer amt_* on /mcp" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="ctx_agent" target="ctx_sys">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_e5" value="token-exchange / refresh / revoke" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#D79B00;strokeWidth=2;fontColor=#B45F06;" edge="1" parent="1" source="ctx_sys" target="ctx_kc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ctx_legend" value="Legend: navy person/agent · #1168BD AM system · light-blue container · green store · dashed gray external · solid green happy · gold dashed async/IdP · red reject/trust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=#666666;align=left;spacingLeft=10;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="760" width="1080" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="business" name="BusinessFlow">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="bf_title" value="long-lived-mcp-token — BusinessFlow" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1A1A2E;fontColor=#FFFFFF;fontStyle=1;align=left;spacingLeft=12;fontSize=14;strokeColor=#1A1A2E;" vertex="1" parent="1">
+          <mxGeometry x="40" y="16" width="1520" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_purpose" value="Purpose: mint long-lived amt_* token, push to Vault, run VPS agent via Hub, and handle revoke/reject." style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="58" width="960" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_user" value="User / Operator" style="swimlane;fontStyle=1;startSize=32;horizontal=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;fontColor=#08427B;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="90" width="280" height="720" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_u1" value="Runs am mcp login + token create" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;" vertex="1" parent="lane_user">
+          <mxGeometry x="20" y="50" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_u2" value="Receives amt_* once; pushes to Vault" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;" vertex="1" parent="lane_user">
+          <mxGeometry x="20" y="210" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_u3" value="Starts am-dev-agent session on VPS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;" vertex="1" parent="lane_user">
+          <mxGeometry x="20" y="370" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_u4" value="Sees 401 / Vault 403 on revoked/denied" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8CECC;fontColor=#333333;strokeColor=#B85450;" vertex="1" parent="lane_user">
+          <mxGeometry x="20" y="540" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_ui" value="CLI / Runtime (amctl &amp; am-dev-agent)" style="swimlane;fontStyle=1;startSize=32;horizontal=1;fillColor=#BBDEFB;strokeColor=#1168BD;fontColor=#08427B;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="340" y="90" width="320" height="720" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_ui1" value="amctl POST /users/me/mcp-tokens" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1168BD;fontColor=#FFFFFF;strokeColor=#0B4F8A;" vertex="1" parent="lane_ui">
+          <mxGeometry x="20" y="50" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_ui2" value="am creds mcp-token push (zero disk)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="lane_ui">
+          <mxGeometry x="20" y="210" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_ui3" value="am-dev-agent reads Vault -> spawns CLI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="lane_ui">
+          <mxGeometry x="20" y="370" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_ui4" value="Fails closed; cleans ephemeral temp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="lane_ui">
+          <mxGeometry x="20" y="540" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_svc" value="AM Services (Identity + Hub)" style="swimlane;fontStyle=1;startSize=32;horizontal=1;fillColor=#90CAF9;strokeColor=#438DD5;fontColor=#0B4F8A;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="680" y="90" width="320" height="720" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_s1" value="am-identity stores grant + hashed amt_*" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="lane_svc">
+          <mxGeometry x="20" y="50" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_s2" value="am-mcp-hub verifies amt_* via /internal" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="lane_svc">
+          <mxGeometry x="20" y="370" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_s3" value="Rejects revoked/expired amt_* (401)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="lane_svc">
+          <mxGeometry x="20" y="540" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_ext" value="Vault &amp; Keycloak" style="swimlane;fontStyle=1;startSize=32;horizontal=1;dashed=1;fillColor=#F5F5F5;strokeColor=#666666;fontColor=#333333;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1020" y="90" width="320" height="720" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_e1" value="Keycloak mints offline_access" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#F5F5F5;strokeColor=#666666;" vertex="1" parent="lane_ext">
+          <mxGeometry x="20" y="50" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_e2" value="Vault KV-v2 apps/data/{env}/agents/mcp-token" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;" vertex="1" parent="lane_ext">
+          <mxGeometry x="20" y="210" width="280" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_e3" value="Keycloak auto-renews downstream JWT" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#F5F5F5;strokeColor=#666666;" vertex="1" parent="lane_ext">
+          <mxGeometry x="20" y="370" width="280" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge1" value="create" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="bf_u1" target="bf_ui1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge2" value="JWT Bearer" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="bf_ui1" target="bf_s1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge3" value="token-exchange" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#D79B00;strokeWidth=2;fontColor=#B45F06;" edge="1" parent="1" source="bf_s1" target="bf_e1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge4" value="push" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="bf_u2" target="bf_ui2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge5" value="POST KV-v2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="bf_ui2" target="bf_e2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge6" value="start" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="bf_u3" target="bf_ui3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge7" value="GET KV-v2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="bf_ui3" target="bf_e2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge8" value="Bearer amt_*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="bf_ui3" target="bf_s2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge9" value="refresh if &lt;60s" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#D79B00;strokeWidth=2;fontColor=#B45F06;" edge="1" parent="1" source="bf_s2" target="bf_e3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge10" value="401 / 403" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;fontColor=#B85450;" edge="1" parent="1" source="bf_s3" target="bf_ui4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_edge11" value="error" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;fontColor=#B85450;" edge="1" parent="1" source="bf_ui4" target="bf_u4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="bf_legend" value="Legend: navy person · #1168BD AM system · light-blue container · green store · dashed gray external · solid green happy · gold dashed async/IdP · red reject/trust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=#666666;align=left;spacingLeft=10;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="940" width="1520" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="containers" name="Containers">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="c_title" value="long-lived-mcp-token — Containers" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1A1A2E;fontColor=#FFFFFF;fontStyle=1;align=left;spacingLeft=12;fontSize=14;strokeColor=#1A1A2E;" vertex="1" parent="1">
+          <mxGeometry x="40" y="16" width="1320" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="c_purpose" value="Purpose: C4 nested AM boundary with stores and labeled HTTP/Vault edges." style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="58" width="900" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="c_boundary" value="AM Platform + Tooling" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#1168BD;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=10;spacingTop=6;fontColor=#1168BD;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="100" width="980" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="c_amctl" value="amctl CLI&#10;(mcp token / creds mcp-token)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;fontStyle=1;" vertex="1" parent="c_boundary">
+          <mxGeometry x="40" y="80" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="c_devagent" value="am-dev-agent&#10;(CodingRuntime)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;fontStyle=1;" vertex="1" parent="c_boundary">
+          <mxGeometry x="40" y="280" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="c_id" value="am-identity&#10;(OAuthStore + PAT Router)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;fontStyle=1;" vertex="1" parent="c_boundary">
+          <mxGeometry x="380" y="80" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="c_hub" value="am-mcp-hub&#10;(auth.py + mcp_tokens.py)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;fontStyle=1;" vertex="1" parent="c_boundary">
+          <mxGeometry x="380" y="280" width="220" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="c_pg" value="Postgres&#10;(identity_mcp schema)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;" vertex="1" parent="c_boundary">
+          <mxGeometry x="720" y="75" width="180" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="c_vault" value="Vault KV-v2&#10;(apps/data/{env}/agents/mcp-token)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;" vertex="1" parent="c_boundary">
+          <mxGeometry x="700" y="280" width="220" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="c_kc" value="Keycloak OIDC&#10;(offline_access)" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#F5F5F5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="180" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="c_e1" value="POST/GET/DELETE /users/me/mcp-tokens" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="c_amctl" target="c_id">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c_e2" value="SQL read/write" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="c_id" target="c_pg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c_e3" value="POST /v1/apps/data/{env}/agents/mcp-token" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="c_amctl" target="c_vault">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c_e4" value="GET /v1/apps/data/{env}/agents/mcp-token" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="c_devagent" target="c_vault">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c_e5" value="POST /mcp (Bearer amt_*)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="c_devagent" target="c_hub">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c_e6" value="POST /internal/mcp-tokens/verify" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="c_hub" target="c_id">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c_e7" value="OIDC token / revoke" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#D79B00;strokeWidth=2;fontColor=#B45F06;" edge="1" parent="1" source="c_id" target="c_kc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c_legend" value="Legend: navy person · #1168BD AM system · light-blue container · green store · dashed gray external · solid green happy · gold dashed async/IdP · red reject/trust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=#666666;align=left;spacingLeft=10;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="840" width="1320" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="sequence" name="Sequence">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="seq_title" value="long-lived-mcp-token — Sequence" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1A1A2E;fontColor=#FFFFFF;fontStyle=1;align=left;spacingLeft=12;fontSize=14;strokeColor=#1A1A2E;" vertex="1" parent="1">
+          <mxGeometry x="40" y="16" width="1320" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_purpose" value="Purpose: Mint PAT -> Vault push -> VPS agent /mcp call -> Verify + auto-renew -> Revoke reject." style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="58" width="900" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="life_op" value="Operator / amctl" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;size=40;" vertex="1" parent="1">
+          <mxGeometry x="60" y="100" width="120" height="640" as="geometry" />
+        </mxCell>
+        <mxCell id="life_id" value="am-identity" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;size=40;" vertex="1" parent="1">
+          <mxGeometry x="290" y="100" width="120" height="640" as="geometry" />
+        </mxCell>
+        <mxCell id="life_vault" value="Vault KV-v2" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;size=40;" vertex="1" parent="1">
+          <mxGeometry x="520" y="100" width="120" height="640" as="geometry" />
+        </mxCell>
+        <mxCell id="life_agent" value="am-dev-agent" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;size=40;" vertex="1" parent="1">
+          <mxGeometry x="750" y="100" width="120" height="640" as="geometry" />
+        </mxCell>
+        <mxCell id="life_hub" value="am-mcp-hub" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;size=40;" vertex="1" parent="1">
+          <mxGeometry x="980" y="100" width="120" height="640" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_m1" value="1 POST /users/me/mcp-tokens (201 amt_*)" style="html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;exitX=1;exitY=0.14;entryX=0;entryY=0.14;" edge="1" parent="1" source="life_op" target="life_id">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_m2" value="2 POST apps/data/{env}/agents/mcp-token" style="html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;exitX=1;exitY=0.26;entryX=0;entryY=0.26;" edge="1" parent="1" source="life_op" target="life_vault">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_m3" value="3 GET mcp-token (in-memory)" style="html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;exitX=0;exitY=0.38;entryX=1;entryY=0.38;" edge="1" parent="1" source="life_agent" target="life_vault">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_m4" value="4 POST /mcp (Bearer amt_*)" style="html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;exitX=1;exitY=0.50;entryX=0;entryY=0.50;" edge="1" parent="1" source="life_agent" target="life_hub">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_m5" value="5 POST /internal/mcp-tokens/verify" style="html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;exitX=0;exitY=0.62;entryX=1;entryY=0.62;" edge="1" parent="1" source="life_hub" target="life_id">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_m6" value="6 DELETE /users/me/mcp-tokens/{id}" style="html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;fontColor=#B85450;exitX=1;exitY=0.76;entryX=0;entryY=0.76;" edge="1" parent="1" source="life_op" target="life_id">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_m7" value="7 Reject 401 after 60s cache TTL" style="html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;fontColor=#B85450;exitX=0;exitY=0.88;entryX=1;entryY=0.88;" edge="1" parent="1" source="life_hub" target="life_agent">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="seq_legend" value="Legend: navy person · #1168BD AM system · light-blue container · green store · dashed gray external · solid green happy · gold dashed async/IdP · red reject/trust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=#666666;align=left;spacingLeft=10;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="840" width="1320" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="data" name="DataIdentity">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="di_title" value="long-lived-mcp-token — DataIdentity" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1A1A2E;fontColor=#FFFFFF;fontStyle=1;align=left;spacingLeft=12;fontSize=14;strokeColor=#1A1A2E;" vertex="1" parent="1">
+          <mxGeometry x="40" y="16" width="1080" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="di_purpose" value="Purpose: identity_mcp schema ownership (OAuthGrant, OAuthToken, OAuthClient) + Vault KV-v2 shape." style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="58" width="800" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="di_grant" value="identity_mcp.oauth_grants&#10;id (token_id)&#10;user_id (Keycloak sub)&#10;client_id = pat:&lt;id&gt;&#10;audience (hub /mcp URL)&#10;downstream_refresh (Fernet)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;align=left;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="80" y="140" width="260" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="di_tok" value="identity_mcp.oauth_tokens&#10;token_hash = HMAC(pepper, amt_*)&#10;grant_id (FK)&#10;kind = access&#10;expires_at = now + ttl_days" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;align=left;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="420" y="140" width="260" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="di_vault" value="Vault KV-v2&#10;apps/data/{env}/agents/mcp-token&#10;token: amt_*&#10;resource: hub /mcp URL&#10;label / expires_at" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#2E7D32;fontColor=#FFFFFF;strokeColor=#1B5E20;align=left;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="760" y="140" width="260" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="di_e1" value="1:N grant_id" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="di_grant" target="di_tok">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="di_e2" value="plaintext amt_* pushed once" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#D79B00;strokeWidth=2;fontColor=#B45F06;" edge="1" parent="1" source="di_tok" target="di_vault">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="di_legend" value="Legend: navy person · #1168BD AM system · light-blue container · green store · dashed gray external · solid green happy · gold dashed async/IdP · red reject/trust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=#666666;align=left;spacingLeft=10;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="760" width="1080" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="security" name="SecurityTrust">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="st_title" value="long-lived-mcp-token — SecurityTrust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1A1A2E;fontColor=#FFFFFF;fontStyle=1;align=left;spacingLeft=12;fontSize=14;strokeColor=#1A1A2E;" vertex="1" parent="1">
+          <mxGeometry x="40" y="16" width="1080" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="st_purpose" value="Purpose: authn/authz boundaries, Vault role scoping, surface isolation." style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="58" width="720" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="st_kc" value="Keycloak User JWT&#10;(require_auth_context)" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=#F5F5F5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="60" y="140" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="st_pat" value="PAT Endpoints&#10;owner-scoped (sub)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="1">
+          <mxGeometry x="340" y="140" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st_int" value="/internal/mcp-tokens/verify&#10;allowed_client_ids={am-mcp-hub}" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8CECC;strokeColor=#B85450;" vertex="1" parent="1">
+          <mxGeometry x="660" y="140" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st_vault" value="Vault Policy&#10;am-dev-agent + am-admin/ops only&#10;zero VPS disk persistence" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1168BD;fontColor=#FFFFFF;strokeColor=#0B4F8A;" vertex="1" parent="1">
+          <mxGeometry x="340" y="320" width="260" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="st_e1" value="Bearer JWT (blocks amt_*)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeColor=#82B366;strokeWidth=2;fontColor=#2E7D32;" edge="1" parent="1" source="st_kc" target="st_pat">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="st_e2" value="service-account JWT" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;fontColor=#B85450;" edge="1" parent="1" source="st_pat" target="st_int">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="st_legend" value="Legend: navy person · #1168BD AM system · light-blue container · green store · dashed gray external · solid green happy · gold dashed async/IdP · red reject/trust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=#666666;align=left;spacingLeft=10;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="760" width="1080" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="failures" name="Failures">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="fail_title" value="long-lived-mcp-token — Failures" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#1A1A2E;fontColor=#FFFFFF;fontStyle=1;align=left;spacingLeft=12;fontSize=14;strokeColor=#1A1A2E;" vertex="1" parent="1">
+          <mxGeometry x="40" y="16" width="1320" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_purpose" value="Purpose: each row is Trigger -> System -> User/Agent sees." style="text;html=1;strokeColor=none;fillColor=none;align=left;fontSize=11;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="40" y="58" width="900" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_t1" value="Trigger: Keycloak invalid_grant (SessionEnded)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8CECC;strokeColor=#B85450;align=left;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="140" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_s1" value="am-identity revokes grant; returns active=false" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="1">
+          <mxGeometry x="460" y="140" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_u1" value="Hub returns 401; re-mint or re-login required" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;" vertex="1" parent="1">
+          <mxGeometry x="860" y="140" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_e1a" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;" edge="1" parent="1" source="fail_t1" target="fail_s1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_e1b" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;" edge="1" parent="1" source="fail_s1" target="fail_u1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_t2" value="Trigger: Keycloak unreachable" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8CECC;strokeColor=#B85450;align=left;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="270" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_s2" value="am-identity returns 503; Hub raises McpCheckUnavailable" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="1">
+          <mxGeometry x="460" y="270" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_u2" value="503 transient; client keeps amt_* and retries" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;" vertex="1" parent="1">
+          <mxGeometry x="860" y="270" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_e2a" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#D79B00;strokeWidth=2;" edge="1" parent="1" source="fail_t2" target="fail_s2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_e2b" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#D79B00;strokeWidth=2;" edge="1" parent="1" source="fail_s2" target="fail_u2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_t3" value="Trigger: Vault 403 / 404 on VPS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8CECC;strokeColor=#B85450;align=left;spacingLeft=8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="400" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_s3" value="amctl / am-dev-agent fails closed (no credentials.d fallback)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#438DD5;fontColor=#FFFFFF;strokeColor=#2E6DA4;" vertex="1" parent="1">
+          <mxGeometry x="460" y="400" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_u3" value="Clear 403/404 error; zero secrets written to disk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#08427B;fontColor=#FFFFFF;strokeColor=#08427B;" vertex="1" parent="1">
+          <mxGeometry x="860" y="400" width="300" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_e3a" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;" edge="1" parent="1" source="fail_t3" target="fail_s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_e3b" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;dashed=1;strokeColor=#B85450;strokeWidth=2;" edge="1" parent="1" source="fail_s3" target="fail_u3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fail_legend" value="Legend: navy person · #1168BD AM system · light-blue container · green store · dashed gray external · solid green happy · gold dashed async/IdP · red reject/trust" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F5F5F5;strokeColor=#666666;align=left;spacingLeft=10;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="840" width="1320" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
