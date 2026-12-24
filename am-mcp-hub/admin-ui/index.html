@@ -38,7 +38,9 @@
     <p class="subhead">Local credential files on this machine only. Deleting the Docker app does not delete host credential folders.</p>
     <div class="hub-toolbar">
       <span class="pill on">local credentials only</span>
-      <input id="token" type="text" placeholder="Bearer (empty if HUB_DEV_BYPASS_AUTH=1)" style="flex:1;min-width:200px"/>
+      <span id="authStatus" class="pill">Checking session…</span>
+      <a id="loginBtn" class="btn primary hidden" href="/auth/login?next=/admin/">Sign in with Asrax</a>
+      <a id="logoutBtn" class="btn hidden" href="/auth/logout">Sign out</a>
       <a class="btn" href="/">Home</a>
       <a class="btn" href="/tools/">Tools</a>
       <a class="btn" id="inspectorLink" href="http://127.0.0.1:6274/" target="_blank" rel="noopener">Inspector</a>
@@ -60,18 +62,18 @@
   <footer class="hub-page-foot">Host credentials folder only. Nothing leaves this laptop.</footer>
 </div>
 <script>
-const tokenEl = document.getElementById('token');
 function headers() {
-  const h = { 'Accept': 'application/json', 'Content-Type': 'application/json' };
-  const t = tokenEl.value.trim();
-  if (t) h['Authorization'] = t.toLowerCase().startsWith('bearer ') ? t : `Bearer ${t}`;
-  return h;
+  return { 'Accept': 'application/json', 'Content-Type': 'application/json' };
 }
 async function api(path, opts={}) {
-  const r = await fetch(path, { ...opts, headers: { ...headers(), ...(opts.headers||{}) } });
+  const r = await fetch(path, { credentials: 'same-origin', ...opts, headers: { ...headers(), ...(opts.headers||{}) } });
   const text = await r.text();
   let body; try { body = JSON.parse(text); } catch { body = text; }
-  if (!r.ok) throw new Error(typeof body === 'object' ? (body.detail || JSON.stringify(body)) : text);
+  if (!r.ok) {
+    const err = new Error(typeof body === 'object' ? (body.detail || JSON.stringify(body)) : text);
+    err.status = r.status;
+    throw err;
+  }
   return body;
 }
 function showTab(name) {
@@ -248,6 +250,25 @@ async function loadIntegrations() {
 }
 
 async function boot() {
+  const statusEl = document.getElementById('authStatus');
+  const loginBtn = document.getElementById('loginBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  try {
+    const me = await api('/api/v1/me');
+    statusEl.textContent = `${me.email || me.subject} (${(me.roles || []).join(', ')})`;
+    statusEl.classList.add('on');
+    logoutBtn.classList.remove('hidden');
+  } catch (e) {
+    if (e.status === 401) {
+      statusEl.textContent = 'Not signed in';
+      loginBtn.classList.remove('hidden');
+      location.href = '/auth/login?next=/admin/';
+      return;
+    }
+    statusEl.textContent = `Access denied (${e.status || 'error'})`;
+    logoutBtn.classList.remove('hidden');
+    return;
+  }
   try {
     const c = await api('/api/v1/ui-config');
     if (c.inspector_url) {

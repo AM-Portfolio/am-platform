@@ -14,6 +14,7 @@ from am_mcp_hub.core.config import get_settings
 from am_mcp_hub.core.database import get_db_session
 from am_mcp_hub.models.db import Organization, User
 from am_mcp_hub.services import mcp_tokens, rate_limit
+from am_mcp_hub.services.hub_session import session_token_from_request
 from am_mcp_hub.services.role_catalog import (
     ROLE_AM_ADMIN,
     ROLE_AM_VIEWER,
@@ -132,7 +133,7 @@ def _bearer_token(request: Request) -> str:
 
 async def resolve_auth(request: Request, session: AsyncSession) -> AuthContext:
     settings = get_settings()
-    token = _bearer_token(request)
+    token = _bearer_token(request) or session_token_from_request(request)
 
     # AI-tool tokens never reach the REST API, whatever the user's roles.
     if token.startswith(mcp_tokens.PREFIX):
