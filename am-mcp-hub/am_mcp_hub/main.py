@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from am_mcp_hub.api.admin_router import router as admin_router
+from am_mcp_hub.api.auth_ui_router import router as auth_ui_router
 from am_mcp_hub.api.asrax_router import catalog_write_exception_handler
 from am_mcp_hub.api.asrax_router import deprecated_router as asrax_deprecated_router
 from am_mcp_hub.api.asrax_router import router as asrax_router
@@ -71,6 +72,7 @@ app.add_middleware(
 
 app.add_exception_handler(CatalogWriteError, catalog_write_exception_handler)
 app.include_router(admin_router)
+app.include_router(auth_ui_router)
 app.include_router(asrax_router)
 app.include_router(asrax_deprecated_router)
 app.include_router(ide_router)

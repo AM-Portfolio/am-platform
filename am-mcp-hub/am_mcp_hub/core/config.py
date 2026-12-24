@@ -26,6 +26,7 @@ class HubSettings(BaseSettings):
     # When set, Bearer tokens are accepted if they match (local/dev only).
     hub_dev_bypass_auth: bool = False
     hub_admin_token: str = ""
+    hub_session_secret: str = ""
     # JSON map of email|subject -> roles list.
     # Roles: platform_admin, viewer, env_writer:dev|preprod|prod
     # Example: {"you@asrax.in":["platform_admin"],"dev@asrax.in":["env_writer:dev","viewer"]}
