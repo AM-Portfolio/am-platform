@@ -181,3 +181,88 @@ def test_keycloak_session_ended_revokes_pat(client, keycloak, monkeypatch):
     res = _verify(client, tok)
     assert res.status_code == 200
     assert res.json() == {"active": False}
+
+
+class _ByRole(FakeValidator):
+    """The bearer token names the caller's only role: `role-<name>`."""
+
+    def validate(self, token: str, **kwargs) -> AuthContext:
+        role = token.removeprefix("role-")
+        return AuthContext(subject="admin-1", roles=[role], access_token=token)
+
+
+def _make(client, monkeypatch, label: str, user: str = "user-1") -> str:
+    r = client.post("/users/me/mcp-tokens", json={"label": label}, headers=_auth(monkeypatch, user))
+    assert r.status_code == 201, r.text
+    return r.json()["token_id"]
+
+
+def _as_role(role: str):
+    app.dependency_overrides[get_token_validator] = lambda: _ByRole()
+    return {"Authorization": f"Bearer role-{role}"}
+
+
+def test_admin_lists_and_revokes_another_users_token(client, keycloak, monkeypatch):
+    token_id = _make(client, monkeypatch, "u1-tok")
+    admin = _as_role("am-admin")
+
+    listed = client.get("/admin/users/user-1/mcp-tokens", headers=admin)
+    assert listed.status_code == 200, listed.text
+    assert [t["token_id"] for t in listed.json()] == [token_id]
+
+    wrong_owner = client.delete(f"/admin/users/user-2/mcp-tokens/{token_id}", headers=admin)
+    assert wrong_owner.status_code == 404
+
+    assert client.delete(f"/admin/users/user-1/mcp-tokens/{token_id}", headers=admin).status_code == 200
+    assert keycloak.revoked
+    assert client.get("/admin/users/user-1/mcp-tokens", headers=admin).json()[0]["status"] == "revoked"
+
+
+def test_only_am_admin_may_manage_other_users_tokens(client, monkeypatch):
+    token_id = _make(client, monkeypatch, "u1-tok")
+    for role in ("am-user", "admin"):
+        headers = _as_role(role)
+        assert client.get("/admin/users/user-1/mcp-tokens", headers=headers).status_code == 403
+        url = f"/admin/users/user-1/mcp-tokens/{token_id}"
+        assert client.delete(url, headers=headers).status_code == 403
+
+
+def test_active_token_cap(client, monkeypatch):
+    monkeypatch.setattr("am_identity.api.pat_router.MAX_ACTIVE_TOKENS", 2)
+    first = _make(client, monkeypatch, "one")
+    _make(client, monkeypatch, "two")
+    full = client.post("/users/me/mcp-tokens", json={"label": "three"}, headers=_auth(monkeypatch))
+    assert full.status_code == 409
+    client.delete(f"/users/me/mcp-tokens/{first}", headers=_auth(monkeypatch))
+    _make(client, monkeypatch, "three")
+
+
+def test_create_is_rate_limited_per_user(client, monkeypatch):
+    for n in range(10):
+        _make(client, monkeypatch, f"t{n}")
+    over = client.post("/users/me/mcp-tokens", json={"label": "x"}, headers=_auth(monkeypatch))
+    assert over.status_code == 429
+    _make(client, monkeypatch, "other-user", user="user-2")
+
+
+def test_disabling_a_user_ends_their_tokens(client, monkeypatch):
+    from am_identity.deps import get_identity_provider
+    from am_identity.services import tool_access
+
+    ended = []
+
+    class _Tools:
+        async def end(self, *, user_id=None, email=None):
+            ended.append(user_id)
+
+    class _Provider:
+        async def set_user_enabled(self, user_id, enabled):
+            return {"id": user_id, "username": "u", "email": "u@asrax.in", "enabled": enabled, "roles": []}
+
+    app.dependency_overrides[get_identity_provider] = _Provider
+    app.dependency_overrides[tool_access.get_tool_access] = _Tools
+    admin = _as_role("am-admin")
+    for enabled in (True, False):
+        r = client.post("/admin/users/user-1/enabled", json={"enabled": enabled}, headers=admin)
+        assert r.status_code == 200, r.text
+    assert ended == ["user-1"]
