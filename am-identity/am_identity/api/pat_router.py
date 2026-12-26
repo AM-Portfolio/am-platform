@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from am_identity.api.auth_deps import require_user_context
 from am_identity.api.oauth_router import _TIER_SCOPES, _resolve_resource
+from am_identity.email.rate_limit import enforce_rate_limit
 from am_identity.services.downstream import (
     DownstreamKeycloak,
     KeycloakUnavailable,
@@ -18,6 +19,8 @@ from am_identity.services.oauth_store import OAuthStore, get_oauth_store
 from am_platform_security import AuthContext
 
 router = APIRouter(prefix="/users/me", tags=["mcp-tokens"])
+
+MAX_ACTIVE_TOKENS = 20
 
 
 class CreateMcpTokenRequest(BaseModel):
@@ -30,10 +33,20 @@ class CreateMcpTokenRequest(BaseModel):
 @router.post("/mcp-tokens", status_code=status.HTTP_201_CREATED)
 async def create_mcp_token(
     body: CreateMcpTokenRequest,
+    request: Request,
     context: AuthContext = Depends(require_user_context()),
     store: OAuthStore = Depends(get_oauth_store),
     keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
 ) -> dict[str, Any]:
+    await enforce_rate_limit(
+        request, name="mcp-token-create", limit=10, key_suffix=context.subject, strict=True
+    )
+    existing = await store.list_pats(context.subject)
+    if sum(t["status"] == "active" for t in existing) >= MAX_ACTIVE_TOKENS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail=f"You already have {MAX_ACTIVE_TOKENS} active tokens. Revoke one first.",
+        )
     target = _resolve_resource(body.resource)
     scope = _TIER_SCOPES[body.access_tier]
     try:
@@ -74,7 +87,14 @@ async def revoke_mcp_token(
     store: OAuthStore = Depends(get_oauth_store),
     keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
 ) -> dict[str, Any]:
-    refresh_tok = await store.revoke_pat(context.subject, token_id)
+    return await revoke_token_of(context.subject, token_id, store, keycloak)
+
+
+async def revoke_token_of(
+    user_id: str, token_id: str, store: OAuthStore, keycloak: DownstreamKeycloak
+) -> dict[str, Any]:
+    """Revoke one user's token and end its Keycloak session."""
+    refresh_tok = await store.revoke_pat(user_id, token_id)
     if refresh_tok is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="MCP token not found")
     try:

@@ -89,6 +89,23 @@ def _redirect_allowed(uri: str) -> bool:
     return parsed.scheme == "cursor"
 
 
+def _redirect_matches(uri: str, registered: list[str]) -> bool:
+    """Exact match, except loopback http may use any port (RFC 8252 section 7.3)."""
+    if uri in registered:
+        return True
+    wanted = urlparse(uri)
+    if wanted.scheme != "http" or wanted.hostname not in _LOOPBACK_HOSTS or "@" in wanted.netloc:
+        return False
+    for candidate in map(urlparse, registered):
+        if (
+            candidate.scheme == "http"
+            and candidate.hostname == wanted.hostname
+            and candidate._replace(netloc="") == wanted._replace(netloc="")
+        ):
+            return True
+    return False
+
+
 def _resolve_resource(resource: str | None) -> str:
     """The MCP server the tool wants. Restricted to the configured list."""
     allowed = [
@@ -222,7 +239,7 @@ async def oauth_authorize(
     client = await _resolve_client(client_id, store)
     if (
         not client
-        or redirect_uri not in client["redirect_uris"]
+        or not _redirect_matches(redirect_uri, client["redirect_uris"])
         or not _redirect_allowed(redirect_uri)
     ):
         raise HTTPException(

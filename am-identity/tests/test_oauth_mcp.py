@@ -106,6 +106,43 @@ def test_metadata_document_client_follows_the_same_redirect_rules(client, cimd_w
     assert r.status_code == 400
 
 
+@pytest.mark.parametrize(
+    "registered, sent, status",
+    [
+        ("http://localhost/callback", "http://localhost:41978/callback", 302),
+        ("http://127.0.0.1/callback", "http://127.0.0.1:41978/callback", 302),
+        ("http://[::1]/callback", "http://[::1]:41978/callback", 302),
+        ("http://localhost/callback", "http://localhost:41978/other", 400),
+        ("http://localhost/callback", "http://127.0.0.1:41978/callback", 400),
+        ("http://localhost/callback", "http://localhost:41978/callback?x=1", 400),
+        ("http://localhost/callback", "http://user@localhost:41978/callback", 400),
+        ("https://tool.example/cb", "https://tool.example:8443/cb", 400),
+    ],
+)
+def test_only_the_port_of_a_loopback_redirect_may_differ(client, registered, sent, status):
+    client_id = register(client, registered).json()["client_id"]
+    assert authorize(client, client_id, redirect_uri=sent).status_code == status
+
+
+@pytest.mark.parametrize(
+    "registered, sent",
+    [
+        # VS Code: root path, random port when its usual one is busy
+        ("http://127.0.0.1:33418/", "http://127.0.0.1:52011/"),
+        # Codex and Gemini CLI: callback on whatever port is free
+        ("http://127.0.0.1:1455/callback", "http://127.0.0.1:61000/callback"),
+        ("http://localhost:7777/oauth/callback", "http://localhost:7778/oauth/callback"),
+        # Cursor: its own scheme, unchanged
+        ("cursor://anysphere.cursor-mcp/oauth/callback",) * 2,
+        # Web-based agents: https, unchanged
+        ("https://vscode.dev/redirect",) * 2,
+    ],
+)
+def test_coding_agents_can_start_sign_in(client, registered, sent):
+    client_id = register(client, registered).json()["client_id"]
+    assert authorize(client, client_id, redirect_uri=sent).status_code == 302
+
+
 def test_resource_must_be_on_the_allowed_list(client, client_id, monkeypatch):
     monkeypatch.setenv("MCP_ALLOWED_RESOURCES", "https://mcp.example/mcp")
     get_settings.cache_clear()

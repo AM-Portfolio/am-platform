@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import logging
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from am_identity.api.pat_router import revoke_token_of
+from am_identity.services.downstream import DownstreamKeycloak, get_downstream_keycloak
+from am_identity.services.oauth_store import OAuthStore, get_oauth_store
 from am_identity.services.tool_access import ToolAccess, get_tool_access
 from am_identity.deps import get_identity_provider
 from am_identity.providers.interface import IIdentityProvider
@@ -17,6 +23,7 @@ from am_identity.schemas.admin import (
 from am_platform_security import AuthContext, require_any_roles
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+logger = logging.getLogger(__name__)
 
 _ASSIGNABLE_ROLES: dict[str, str] = {
     "am-user": "Standard signed-in user",
@@ -159,8 +166,40 @@ async def set_enabled(
     payload: SetEnabledRequest,
     _: AuthContext = Depends(_ADMIN_GUARD),
     provider: IIdentityProvider = Depends(get_identity_provider),
+    tools: ToolAccess = Depends(get_tool_access),
 ):
-    return AdminUserSummary(**await provider.set_user_enabled(user_id, payload.enabled))
+    summary = AdminUserSummary(**await provider.set_user_enabled(user_id, payload.enabled))
+    if not payload.enabled:
+        await tools.end(user_id=user_id)
+    return summary
+
+
+def _require_token_admin(context: AuthContext = Depends(_ADMIN_GUARD)) -> AuthContext:
+    if not _is_super_admin(context):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only am-admin may manage tokens")
+    return context
+
+
+@router.get("/users/{user_id}/mcp-tokens")
+async def list_user_mcp_tokens(
+    user_id: str,
+    _: AuthContext = Depends(_require_token_admin),
+    store: OAuthStore = Depends(get_oauth_store),
+) -> list[dict[str, Any]]:
+    return await store.list_pats(user_id)
+
+
+@router.delete("/users/{user_id}/mcp-tokens/{token_id}")
+async def revoke_user_mcp_token(
+    user_id: str,
+    token_id: str,
+    context: AuthContext = Depends(_require_token_admin),
+    store: OAuthStore = Depends(get_oauth_store),
+    keycloak: DownstreamKeycloak = Depends(get_downstream_keycloak),
+) -> dict[str, Any]:
+    result = await revoke_token_of(user_id, token_id, store, keycloak)
+    logger.info("Admin %s revoked MCP token %s of user %s", context.subject, token_id, user_id)
+    return result
 
 
 @router.post("/users/{user_id}/send-verify-email", status_code=status.HTTP_202_ACCEPTED)
