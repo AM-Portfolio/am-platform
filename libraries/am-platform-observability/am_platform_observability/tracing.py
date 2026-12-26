@@ -6,15 +6,26 @@ import contextlib
 import contextvars
 import logging
 import os
-from typing import Any, Callable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
-from opentelemetry.sdk.trace.sampling import Decision, ParentBased, Sampler, SamplingResult, TraceIdRatioBased
+from opentelemetry.sdk.trace.export import (
+    BatchSpanProcessor,
+    SpanExporter,
+    SpanExportResult,
+)
+from opentelemetry.sdk.trace.sampling import (
+    Decision,
+    ParentBased,
+    Sampler,
+    SamplingResult,
+    TraceIdRatioBased,
+)
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
@@ -51,7 +62,9 @@ def setup_tracing(service: str, *, exporter: SpanExporter | None = None) -> bool
         return False
     try:
         if exporter is None:
-            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+                OTLPSpanExporter,
+            )
 
             exporter = OTLPSpanExporter(endpoint=trace_endpoint(), timeout=5)
         provider = TracerProvider(
@@ -65,7 +78,7 @@ def setup_tracing(service: str, *, exporter: SpanExporter | None = None) -> bool
         provider.add_span_processor(BatchSpanProcessor(_CleanExporter(exporter)))
         trace.set_tracer_provider(provider)
         _provider = provider
-    except Exception:  # noqa: BLE001 - a service must start without its traces
+    except Exception:  # a service must start without its traces
         log.exception("tracing could not be started")
         return False
     log.info("tracing is on", extra={"endpoint": clean_url(trace_endpoint())})
@@ -213,7 +226,7 @@ def instrument_fastapi(app: Any, *, skip: Sequence[str] = ("health", "ready", "m
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
         FastAPIInstrumentor.instrument_app(app, excluded_urls=",".join(skip), exclude_spans=["receive", "send"])
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("FastAPI requests will not be traced")
 
 
@@ -224,7 +237,7 @@ def instrument_httpx() -> None:
         from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 
         HTTPXClientInstrumentor().instrument()
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("httpx calls will not be traced")
 
 
@@ -236,6 +249,6 @@ def temporal_interceptors() -> list[Any]:
         from temporalio.contrib.opentelemetry import TracingInterceptor
 
         return [TracingInterceptor()]
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("Temporal work will not be traced")
         return []

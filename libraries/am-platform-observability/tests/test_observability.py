@@ -4,16 +4,15 @@ import threading
 import time
 from datetime import timedelta
 
+import am_platform_observability as obs
 import httpx
 import pytest
+from am_platform_observability import tracing
 from fastapi import FastAPI
 from opentelemetry import trace
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from temporalio import workflow
-
-import am_platform_observability as obs
-from am_platform_observability import tracing
 
 TRACE = "0af7651916cd43dd8448eb211c80319c"
 CALLER = {"traceparent": f"00-{TRACE}-b7ad6b7169203331-01"}
@@ -45,10 +44,9 @@ def hex_id(span):
 
 
 def test_joins_the_callers_trace_and_passes_it_on(spans):
-    with obs.server_span(CALLER, "POST /mcp"):
-        with obs.span("draw", render_id="r1", empty=None):
-            assert obs.current_ids()[0] == TRACE
-            out = obs.inject({})
+    with obs.server_span(CALLER, "POST /mcp"), obs.span("draw", render_id="r1", empty=None):
+        assert obs.current_ids()[0] == TRACE
+        out = obs.inject({})
     got = spans()
     assert hex_id(got["draw"]) == hex_id(got["POST /mcp"]) == TRACE
     assert got["draw"].parent.span_id == got["POST /mcp"].context.span_id
@@ -87,12 +85,11 @@ def test_thread_keeps_the_trace_after_the_request_ended(spans):
 
 
 def test_errors_keep_their_type_and_lose_their_text(spans):
-    with pytest.raises(ValueError):
-        with obs.span("own"):
-            raise ValueError("the secret prompt")
-    with pytest.raises(ValueError):  # how FastAPI and Temporal record theirs
-        with trace.get_tracer("other").start_as_current_span("theirs"):
-            raise ValueError("the secret prompt")
+    with pytest.raises(ValueError), obs.span("own"):
+        raise ValueError("the secret prompt")
+    # how FastAPI and Temporal record theirs
+    with pytest.raises(ValueError), trace.get_tracer("other").start_as_current_span("theirs"):
+        raise ValueError("the secret prompt")
     got = spans()
     assert got["own"].status.status_code == got["theirs"].status.status_code == StatusCode.ERROR
     assert got["own"].status.description == got["theirs"].status.description == "ValueError"
