@@ -30,6 +30,14 @@ class SubscriptionSettings(BaseSettings):
     # VPS TCP gateway (postgres.asrax.in:8891) is plain TCP; asyncpg otherwise tries SSL and fails.
     postgres_ssl: bool = Field(default=False, alias="AM_SUBSCRIPTION_POSTGRES_SSL")
 
+    # SQLAlchemy pool sizing. Defaults equal SQLAlchemy's own (5 + 10 overflow, no recycle),
+    # so behaviour is unchanged unless an environment sets these explicitly. Lower them on
+    # environments that share a Postgres server with a tight max_connections.
+    db_pool_size: int = Field(default=5, ge=1, le=50, alias="AM_SUBSCRIPTION_DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=10, ge=0, le=50, alias="AM_SUBSCRIPTION_DB_MAX_OVERFLOW")
+    db_pool_timeout: float = Field(default=30.0, gt=0, alias="AM_SUBSCRIPTION_DB_POOL_TIMEOUT")
+    db_pool_recycle: int = Field(default=-1, alias="AM_SUBSCRIPTION_DB_POOL_RECYCLE")
+
     lago_api_url: str = Field(default="https://lago.munish.org", alias="LAGO_API_URL")
     lago_api_key: str = Field(default="", alias="LAGO_ORG_API_KEY")
     lago_webhook_secret: str = Field(default="", alias="LAGO_WEBHOOK_SECRET")
@@ -100,6 +108,15 @@ class SubscriptionSettings(BaseSettings):
             f"postgresql+asyncpg://{self.db_user}:{self.db_password}"
             f"@{self.effective_postgres_host}:{self.effective_postgres_port}/{self.db_name}"
         )
+
+    @property
+    def engine_pool_kwargs(self) -> dict[str, float | int]:
+        return {
+            "pool_size": self.db_pool_size,
+            "max_overflow": self.db_max_overflow,
+            "pool_timeout": self.db_pool_timeout,
+            "pool_recycle": self.db_pool_recycle,
+        }
 
     @property
     def engine_connect_args(self) -> dict[str, bool]:

@@ -25,6 +25,7 @@ def get_engine(settings: SubscriptionSettings | None = None):
             settings.database_url,
             echo=False,
             pool_pre_ping=True,
+            **settings.engine_pool_kwargs,
             connect_args=settings.engine_connect_args,
         )
         _session_factory = async_sessionmaker(_engine, expire_on_commit=False)
@@ -47,6 +48,7 @@ async def init_db() -> None:
         extra={
             "db_host": settings.effective_postgres_host,
             "db_name": settings.db_name,
+            "pool": settings.engine_pool_kwargs,
             "tables": [t.name for t in Base.metadata.sorted_tables],
         },
     )
